@@ -16,6 +16,13 @@ html {
   --studio-nav-height: 62px;
 }
 
+[data-light="true"] {
+  --studio-surface: var(--sp-light-surface);
+  --studio-raised: var(--sp-light-inset);
+  --studio-hover: var(--sp-light-hover);
+  --studio-border: var(--sp-light-border);
+}
+
 [data-theme="sage-dark"] {
   --studio-surface: #171e19;
   --studio-raised: #1c251f;
@@ -351,6 +358,11 @@ html {
   backdrop-filter: none;
 }
 
+[data-light="true"] :is(.studio-shell, .studio-auth) .sp-input {
+  border-color: var(--sp-light-control-border);
+  background: var(--sp-light-surface);
+}
+
 .studio-shell .sp-tab-active,
 .studio-auth .sp-tab-active {
   background: var(--studio-accent-wash);
@@ -358,8 +370,13 @@ html {
   box-shadow: none;
 }
 
-.studio-shell .sp-input:focus,
-.studio-auth .sp-input:focus {
+[data-light="true"] :is(.studio-shell, .studio-auth) .sp-tab-active,
+[data-light="true"] .focus-mode[aria-pressed="true"] {
+  border-color: var(--studio-accent);
+  color: var(--studio-accent);
+}
+
+:is(.studio-shell, .studio-auth) .sp-input:focus {
   border-color: var(--studio-accent);
   box-shadow: 0 0 0 2px var(--studio-accent-wash);
 }

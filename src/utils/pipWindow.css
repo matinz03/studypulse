@@ -1,0 +1,180 @@
+* { box-sizing: border-box; }
+
+html {
+  background: var(--pip-bg);
+  color: var(--pip-ink);
+  font: 500 13px/1.25 system-ui, "Segoe UI", sans-serif;
+}
+
+body { margin: 0; }
+
+.pip {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  gap: 8px;
+  padding: 12px;
+}
+
+.pip-header, .pip-meta, .pip-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pip-header, .pip-meta { justify-content: space-between; }
+
+.pip-mode { color: var(--pip-muted); font-size: 12px; font-weight: 650; }
+
+.pip-status {
+  border: 1px solid var(--pip-border);
+  border-radius: 999px;
+  background: var(--pip-surface);
+  padding: 3px 8px;
+  color: var(--pip-ink);
+  font-size: 11px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.pip-status::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: light-dark(color-mix(in srgb, var(--pip-status-color) 53%, var(--pip-ink)), var(--pip-status-color));
+  vertical-align: 1px;
+}
+
+.pip-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(76px, 26vw, 146px);
+  gap: 12px;
+  min-width: 0;
+}
+
+.pip-reading {
+  min-width: 0;
+  align-self: center;
+}
+
+.pip-subject, .pip-task, .pip-room, .pip-toast {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pip-subject { font-size: clamp(12px, 4vw, 16px); font-weight: 750; }
+
+.pip-clock {
+  font-size: clamp(33px, 16vw, 76px);
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.065em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pip-clock[data-long="true"] { font-size: clamp(28px, 11vw, 60px); }
+.pip-task { margin-top: 4px; font-size: 12px; color: var(--pip-muted); }
+
+.pip-scene {
+  position: relative;
+  min-height: 58px;
+  overflow: hidden;
+  border: 1px solid var(--pip-border);
+  border-radius: 10px;
+  background: var(--pip-surface);
+}
+
+.pip-scene canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.pip-meta {
+  min-height: 17px;
+  margin-bottom: 5px;
+  color: var(--pip-muted);
+  font-size: 11px;
+}
+
+.pip-purity { white-space: nowrap; }
+.pip-toast { color: var(--pip-ink); font-weight: 700; }
+
+.pip-progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 5px;
+  border: 0;
+  border-radius: 99px;
+  overflow: hidden;
+  background: var(--pip-track);
+}
+
+.pip-progress::-webkit-progress-bar { background: var(--pip-track); }
+.pip-progress::-webkit-progress-value { background: var(--pip-accent); }
+.pip-progress::-moz-progress-bar { background: var(--pip-accent); }
+
+button {
+  min-height: 36px;
+  border: 1px solid var(--pip-control-border);
+  border-radius: 8px;
+  padding: 4px clamp(6px, 2.7vw, 12px);
+  background: var(--pip-surface);
+  color: var(--pip-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) { background: var(--pip-hover); }
+button:focus-visible { outline: 2px solid var(--pip-accent); outline-offset: 2px; }
+button:disabled { opacity: 0.55; cursor: default; }
+button[hidden] { display: none; }
+
+.pip-primary {
+  flex: 1;
+  border-color: transparent;
+  background: var(--pip-accent);
+  color: var(--pip-on-accent);
+}
+
+.pip-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--pip-accent) 90%, var(--pip-on-accent));
+}
+
+@media (max-width: 270px) {
+  .pip-main { grid-template-columns: minmax(0, 1fr); }
+  .pip-scene { display: none; }
+}
+
+@media (max-height: 185px) {
+  .pip { gap: 5px; padding: 8px; }
+  .pip-clock { font-size: clamp(32px, 12vw, 54px); }
+  .pip-clock[data-long="true"] { font-size: clamp(26px, 10vw, 44px); }
+  .pip-task { margin-top: 1px; }
+  .pip-meta { margin-bottom: 3px; }
+  button { min-height: 32px; }
+}
+
+@media (max-height: 168px) {
+  .pip { gap: 4px; padding-block: 6px; }
+  .pip-status { padding-block: 2px; }
+  .pip-meta { min-height: 14px; }
+}
+
+@media (forced-colors: active) {
+  .pip-progress { border: 1px solid GrayText; }
+  .pip-primary { border-color: ButtonText; }
+}

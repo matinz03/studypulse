@@ -52,6 +52,7 @@ export function SessionCompleteModal({
   useEffect(() => {
     try {
       confetti({
+        disableForReducedMotion: true,
         particleCount: 65,
         spread: 65,
         origin: { y: 0.6 },

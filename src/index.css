@@ -838,50 +838,103 @@
   opacity: 0.92;
 }
 
-/* Generalized Light-Theme Polarity Adaptation across all 8 Light Themes */
-[data-light="true"] .liquid-card::before,
-[data-light="true"] .glass-card::before {
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 1), transparent);
+/* Light surface tokens and compatibility styles for existing utility colors. */
+[data-light="true"] {
+  --sp-light-surface: color-mix(in srgb, #fff 94%, var(--sp-bg));
+  --sp-light-inset: color-mix(in srgb, var(--sp-bg) 84%, #fff);
+  --sp-light-border: color-mix(in srgb, var(--sp-fg) 20%, var(--sp-bg));
+  --sp-light-control-border: color-mix(in srgb, var(--sp-fg) 59%, var(--sp-bg));
+  --sp-light-hover: color-mix(in srgb, var(--sp-bg) 94%, var(--sp-fg));
+  --sp-fg-muted: color-mix(in srgb, var(--sp-fg) 76%, var(--sp-bg));
+  --sp-card-bg: var(--sp-light-surface);
+  --sp-card-border: var(--sp-light-border);
+  --sp-dock-bg: var(--sp-light-surface);
+  --sp-dock-border: var(--sp-light-border);
+  --sp-pill-bg: var(--sp-light-inset);
+  --sp-pill-border: var(--sp-light-border);
+  --sp-inset-bg: var(--sp-light-inset);
+  --sp-primary-bg: var(--studio-accent, var(--sp-accent));
+  --sp-primary-fg: #fff;
+  --sp-tab-active-bg: color-mix(in srgb, var(--studio-accent, var(--sp-accent)) 12%, var(--sp-light-surface));
+  --sp-tab-active-border: var(--studio-accent, var(--sp-accent));
+  --sp-tab-active-fg: var(--studio-accent, var(--sp-accent));
+  --sp-ring-track: color-mix(in srgb, var(--sp-fg) 16%, transparent);
 }
 
-[data-light="true"] .text-white,
-[data-light="true"] .text-slate-100,
-[data-light="true"] .text-zinc-100 {
-  color: var(--sp-fg) !important;
+[data-light="true"] :where(:not([data-tone="dark"], [data-tone="dark"] *, .pixel-stage, .pixel-stage *)) {
+  &:is(.text-white, .text-slate-100, .text-zinc-100) {
+    color: var(--sp-fg);
+  }
+
+  &:is(.text-slate-200, .text-slate-300, .text-zinc-200, .text-zinc-300) {
+    color: var(--sp-fg-soft);
+  }
+
+  &:is(.text-slate-400, .text-slate-500, .text-zinc-400, .text-zinc-500) {
+    color: var(--sp-fg-muted);
+  }
+
+  &:is(.text-rose-100, .text-rose-200, .text-rose-300, .text-rose-400) {
+    color: var(--sp-danger);
+  }
+
+  &:is(.text-emerald-200, .text-emerald-300, .text-emerald-400) {
+    color: var(--sp-success);
+  }
+
+  &:is(.text-amber-200, .text-amber-300, .text-amber-400) {
+    color: var(--sp-warning);
+  }
+
+  &:is(.text-sky-200, .text-sky-300) {
+    color: #075985;
+  }
+
+  &:is(.text-indigo-200, .text-purple-200) {
+    color: #5b21b6;
+  }
+
+  &:is(.bg-white\/5, .bg-white\/10, .bg-white\/15) {
+    background-color: color-mix(in srgb, var(--sp-fg) 12%, transparent);
+  }
+
+  &[class~="border-white/5"],
+  &[class~="border-white/10"],
+  &[class~="border-white/15"],
+  &[class~="border-white/20"],
+  &[class~="border-white/25"] {
+    border-color: var(--sp-light-border);
+  }
+
+  &.rarity-common { color: #475569; }
+  &.rarity-uncommon { color: #065f46; }
+  &.rarity-rare { color: #075985; }
+  &.rarity-epic { color: #5b21b6; }
+  &.rarity-legendary { color: #854d0e; }
 }
 
-[data-light="true"] .text-slate-200,
-[data-light="true"] .text-slate-300,
-[data-light="true"] .text-zinc-200,
-[data-light="true"] .text-zinc-300 {
-  color: var(--sp-fg-soft) !important;
+[data-light="true"] :is(.sp-btn-primary, .liquid-btn-primary) {
+  border-color: transparent;
 }
 
-[data-light="true"] .text-slate-400,
-[data-light="true"] .text-slate-500,
-[data-light="true"] .text-zinc-400,
-[data-light="true"] .text-zinc-500 {
-  color: var(--sp-fg-muted) !important;
+[data-light="true"] .sp-btn-primary :where(span, svg) {
+  color: inherit;
 }
 
-[data-light="true"] .sp-btn-primary,
-[data-light="true"] .liquid-btn-primary,
-[data-light="true"] .sp-btn-primary * {
-  color: var(--sp-primary-fg) !important;
-  border-color: rgba(9, 9, 11, 0.25) !important;
+[data-light="true"] .sp-input {
+  border-color: var(--sp-light-control-border);
 }
 
-[data-light="true"] [class*="bg-slate-950"],
-[data-light="true"] [class*="bg-slate-900"],
-[data-light="true"] [class*="bg-zinc-950"],
-[data-light="true"] [class*="bg-zinc-900"],
-[data-light="true"] .bg-white\/5,
-[data-light="true"] .bg-white\/10 {
-  background-color: rgba(24, 24, 27, 0.05) !important;
+[data-light="true"] :is(.runic-card, .spell-shimmer) {
+  box-shadow: none;
 }
 
-[data-light="true"] [class*="border-white/"] {
-  border-color: var(--sp-card-border) !important;
+[data-light="true"] .runic-card {
+  background: var(--sp-light-inset);
+}
+
+[data-tone="dark"] {
+  color-scheme: dark;
 }
 
 /* Retro Pixel Adventure Canvas & Protection inside Light Themes */
@@ -1005,13 +1058,13 @@
 }
 
 [data-light="true"] {
-  --sp-danger: #be123c;
+  --sp-danger: #9f1239;
   --sp-danger-bg: rgba(225, 29, 72, 0.08);
   --sp-danger-border: rgba(190, 18, 60, 0.32);
-  --sp-success: #047857;
+  --sp-success: #065f46;
   --sp-success-bg: rgba(5, 150, 105, 0.09);
   --sp-success-border: rgba(4, 120, 87, 0.32);
-  --sp-warning: #b45309;
+  --sp-warning: #854d0e;
   --sp-warning-bg: rgba(217, 119, 6, 0.09);
   --sp-warning-border: rgba(180, 83, 9, 0.32);
 }

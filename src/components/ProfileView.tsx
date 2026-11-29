@@ -39,7 +39,7 @@ import {
   WeekDay,
   WeeklyAnalyticsResponse,
 } from '../types';
-import { ThemeId, getThemeMeta, resolveAccent } from '../themes';
+import { ThemeId, getThemeMeta, resolveAccent, readableThemeColor } from '../themes';
 import { StorePanel } from './StorePanel';
 import { SubjectManagerModal } from './SubjectManagerModal';
 import { SubcategoryInput, subjectSubcategories } from './SubcategoryInput';
@@ -433,7 +433,7 @@ export function ProfileView({
               <div className="font-extrabold text-white flex items-center gap-1.5">
                 <span>{game.shadowSlave.aspect.icon}</span>
                 <span>Nightmare Spell Runes:</span>
-                <span style={{ color: game.shadowSlave.aspect.primaryColor }}>
+                <span style={{ color: readableThemeColor(game.shadowSlave.aspect.primaryColor) }}>
                   [{game.shadowSlave.aspect.name}]
                 </span>
               </div>

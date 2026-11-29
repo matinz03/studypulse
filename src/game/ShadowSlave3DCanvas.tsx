@@ -629,7 +629,7 @@ export function ShadowSlave3DCanvas({
 
   if (webglUnavailable) {
     return (
-      <div className="w-full aspect-[16/10] rounded-2xl bg-slate-950 border border-white/15 flex flex-col items-center justify-center p-4 text-center space-y-2">
+      <div data-tone="dark" className="w-full aspect-[16/10] rounded-2xl bg-slate-950 border border-white/15 flex flex-col items-center justify-center p-4 text-center space-y-2">
         <div className="text-2xl">{shadowSlave.aspect.icon}</div>
         <div className="text-xs font-extrabold text-white">
           {viewMode === 'soul_sea' ? '3D Soul Sea & Spellweave Loom' : shadowSlave.currentAct.title}
@@ -642,7 +642,7 @@ export function ShadowSlave3DCanvas({
   }
 
   return (
-    <div className="relative w-full aspect-[16/10] rounded-2xl overflow-hidden border border-amber-400/25 bg-black shadow-[0_12px_40px_rgba(0,0,0,0.75)]">
+    <div data-tone="dark" className="relative w-full aspect-[16/10] rounded-2xl overflow-hidden border border-amber-400/25 bg-black shadow-[0_12px_40px_rgba(0,0,0,0.75)]">
       <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" aria-label="ThreeJS Nightmare Realm Viewport" />
 
       {/* Subtle Vignette Frame */}

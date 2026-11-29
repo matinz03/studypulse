@@ -684,7 +684,7 @@ export function RoomsView({
                 <div className="text-xs font-extrabold text-white truncate">
                   {currentRoom.raid.bossIcon} {currentRoom.raid.bossName}
                 </div>
-                <div className="h-2 rounded-full bg-black/40 overflow-hidden border border-white/10">
+                <div className="h-2 rounded-full bg-white/10 overflow-hidden border border-white/10">
                   <div
                     className="h-full rounded-full transition-all bg-gradient-to-r from-rose-600 via-rose-500 to-amber-400"
                     style={{

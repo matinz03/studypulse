@@ -709,6 +709,7 @@ export function App() {
     pipEngine.updateState({
       clockText: clock,
       subjectName: activeSubject.name,
+      subcategory,
       subjectColor: resolveAccent(activeSubject.color, themeId),
       taskTitle: focusTask,
       modeLabel: getModeLabel(mode),
@@ -737,6 +738,7 @@ export function App() {
     bonusSec,
     activeSubject.name,
     activeSubject.color,
+    subcategory,
     focusTask,
     purityPct,
     themeId,

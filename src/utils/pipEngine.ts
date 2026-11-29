@@ -1,5 +1,6 @@
 import { ThemeId, UiThemeMeta, getThemeMeta } from '../themes';
 import { TimerMode } from '../types';
+import pipWindowStyles from './pipWindow.css?raw';
 import {
   BIOME_PALETTES,
   COMPANION_SPRITES,
@@ -29,6 +30,7 @@ export interface PipFocusStateInfo {
 export interface PipTimerState {
   clockText: string;
   subjectName: string;
+  subcategory?: string;
   subjectColor: string;
   taskTitle: string;
   modeLabel: string;
@@ -54,7 +56,7 @@ export interface PipActions {
   onToggleRun: () => void;
   onBoost5m: () => void;
   onFinish: () => void;
-  onCompleteTask?: () => void;
+  onCompleteTask?: () => void | Promise<void>;
 }
 
 interface DocumentPictureInPictureApi {
@@ -72,7 +74,7 @@ const DEFAULT_STATE: PipTimerState = {
   purityPct: 100,
   timerMode: 'pomodoro',
   elapsedSec: 0,
-  themeId: 'shadcn-dark',
+  themeId: 'sage-dark',
   heroClass: 'hero_scholar',
   companionSpriteKey: null,
   heroLevel: 1,
@@ -185,6 +187,27 @@ export function getPipFocusState(s: PipTimerState, meta?: UiThemeMeta): PipFocus
   };
 }
 
+function pipStatus(state: PipTimerState, focus: PipFocusStateInfo) {
+  if (!state.isRunning) return state.elapsedSec > 0 ? 'Paused' : 'Ready';
+  if (state.timerMode === 'break') return 'On break';
+  if (focus.key === 'distracted') return 'Focus shaken';
+  return focus.tier <= 1 ? 'Focusing' : focus.label;
+}
+
+function pipSubject(state: PipTimerState) {
+  return state.subcategory ? `${state.subjectName} · ${state.subcategory}` : state.subjectName;
+}
+
+function pipPalette(meta: UiThemeMeta) {
+  return {
+    muted: hexToRgba(meta.preview.text, meta.light ? 0.8 : 0.76),
+    border: hexToRgba(meta.preview.text, meta.light ? 0.24 : 0.22),
+    track: hexToRgba(meta.preview.text, meta.light ? 0.17 : 0.18),
+    accent: meta.preview.primary,
+    onAccent: meta.preview.primaryText,
+  };
+}
+
 function resolveHeroSprite(heroClass: string) {
   return HERO_SPRITES[heroClass] || HERO_SPRITES.hero_scholar;
 }
@@ -220,18 +243,17 @@ function renderPipCharacterBackdrop(
   }
   ctx.stroke();
 
-  // Character stage center-right
-  const heroScale = Math.max(4, Math.round(h / 34));
   const heroSprite = resolveHeroSprite(s.heroClass);
   const frameIdx = focus.key === 'paused' ? 0 : Math.floor(tick / 3) % 2;
   const heroMatrix = heroSprite.frames[frameIdx];
   const heroCols = heroMatrix[0]?.length || 12;
   const heroRows = heroMatrix.length || 12;
+  const heroScale = Math.max(1, Math.floor(Math.min(w / (heroCols + 13), h / (heroRows * 1.45))));
   const heroW = heroCols * heroScale;
   const heroH = heroRows * heroScale;
 
   const floorY = Math.round(h * 0.78);
-  const stageCenterX = Math.round(w * 0.78);
+  const stageCenterX = Math.round(w * (s.companionSpriteKey ? 0.48 : 0.57));
   const shakeX = focus.key === 'distracted' ? ((tick % 2) * 2 - 1) * 2 : 0;
   let floatY = 0;
   if (focus.key === 'flow') {
@@ -317,12 +339,12 @@ function renderPipCharacterBackdrop(
 
   // Campfire beside hero during resting / break states
   if (focus.key === 'resting' || focus.key === 'break') {
-    const campScale = Math.max(3, heroScale - 1);
+    const campScale = Math.max(1, Math.floor(heroScale * 0.7));
     const campSprite = PROP_SPRITES.campfire;
     const campFrame = campSprite.frames[Math.floor(tick / 3) % 2];
     const campW = (campFrame[0]?.length || 12) * campScale;
     const campH = campFrame.length * campScale;
-    const campX = Math.max(Math.round(w * 0.56), heroX - campW - heroScale * 2);
+    const campX = Math.max(2, heroX - campW - heroScale);
     const campY = floorY - campH + 1;
 
     const firePulse = 24 + (tick % 4) * 3;
@@ -370,7 +392,7 @@ function renderPipCharacterBackdrop(
   // Equipped Companion sprite next to hero
   if (s.companionSpriteKey && COMPANION_SPRITES[s.companionSpriteKey]) {
     const compSprite = COMPANION_SPRITES[s.companionSpriteKey];
-    const compScale = Math.max(2, Math.round(heroScale * 0.68));
+    const compScale = Math.max(1, Math.floor(heroScale * 0.68));
     const compMatrix = compSprite.frames[Math.floor((tick + 1) / 3) % 2];
     const compCols = compMatrix[0]?.length || 8;
     const compRows = compMatrix.length || 8;
@@ -439,14 +461,6 @@ function renderPipCharacterBackdrop(
     }
   }
 
-  // Left-to-right readability scrim so foreground clock/task/buttons stay razor sharp
-  const scrim = ctx.createLinearGradient(0, 0, w, 0);
-  scrim.addColorStop(0, hexToRgba(meta.preview.bg, isLight ? 0.96 : 0.94));
-  scrim.addColorStop(0.46, hexToRgba(meta.preview.bg, isLight ? 0.88 : 0.84));
-  scrim.addColorStop(0.66, hexToRgba(meta.preview.bg, isLight ? 0.44 : 0.42));
-  scrim.addColorStop(0.86, hexToRgba(meta.preview.bg, 0.04));
-  ctx.fillStyle = scrim;
-  ctx.fillRect(0, 0, w, h);
 }
 
 export function renderCanvasHudToContext(
@@ -458,156 +472,69 @@ export function renderCanvasHudToContext(
 ) {
   const meta = getThemeMeta(s.themeId);
   const focus = getPipFocusState(s, meta);
-  const isLight = meta.light;
-  const mutedInk = hexToRgba(meta.preview.text, isLight ? 0.65 : 0.68);
-  const pillBg = isLight ? hexToRgba(meta.preview.text, 0.06) : hexToRgba('#ffffff', 0.08);
-  const pillBorder = meta.preview.border;
+  const palette = pipPalette(meta);
+  const pad = Math.round(w * 0.055);
+  const artworkW = Math.round(w * 0.28);
+  const artworkH = Math.round(h * 0.53);
+  const artworkX = w - pad - artworkW;
+  const artworkY = Math.round(h * 0.22);
+  const columnWidth = artworkX - pad * 2;
+  const font = 'system-ui, sans-serif';
 
   ctx.save();
   ctx.fillStyle = meta.preview.bg;
   ctx.fillRect(0, 0, w, h);
 
-  // Rounded outer themed HUD frame with animated pixel hero stage inside
-  const pad = Math.max(8, Math.round(h * 0.045));
-  const radius = Math.max(12, Math.round(h * 0.08));
   ctx.save();
+  ctx.translate(artworkX, artworkY);
   ctx.beginPath();
-  ctx.roundRect(pad, pad, w - pad * 2, h - pad * 2, radius);
+  ctx.roundRect(0, 0, artworkW, artworkH, 10);
   ctx.clip();
-  renderPipCharacterBackdrop(ctx, w, h, s, tick, meta, focus);
+  renderPipCharacterBackdrop(ctx, artworkW, artworkH, s, tick, meta, focus);
   ctx.restore();
 
-  // Outer hairline border + subtle top gloss
-  ctx.strokeStyle = meta.preview.border;
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = palette.border;
   ctx.beginPath();
-  ctx.roundRect(pad, pad, w - pad * 2, h - pad * 2, radius);
+  ctx.roundRect(artworkX, artworkY, artworkW, artworkH, 10);
   ctx.stroke();
 
-  const innerLeft = pad + 18;
-  const topY = pad + 14;
-  const headerH = 26;
-
-  // Subject badge pill (top-left)
-  const subLabel = `${s.modeLabel} • ${s.subjectName}`.slice(0, 24);
-  ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  const subTextW = Math.min(Math.round(w * 0.44), ctx.measureText(subLabel).width);
-  const subPillW = subTextW + 30;
-  ctx.fillStyle = pillBg;
-  ctx.strokeStyle = pillBorder;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.roundRect(innerLeft, topY, subPillW, headerH, 999);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = s.subjectColor || meta.colors.accent;
-  ctx.beginPath();
-  ctx.arc(innerLeft + 13, topY + headerH / 2, 4.5, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = meta.preview.text;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.fillText(subLabel, innerLeft + 24, topY + headerH / 2 + 0.5, subTextW + 2);
-
-  // Focus state & purity pill (top-right)
-  const statusLabel = `${focus.shortLabel} · ${s.purityPct}%`;
-  ctx.font = '700 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  const statusW = Math.ceil(ctx.measureText(statusLabel).width) + 34;
-  const statusX = w - pad - 16 - statusW;
-  ctx.fillStyle = isLight ? hexToRgba(meta.preview.card, 0.9) : hexToRgba(meta.preview.bg, 0.8);
-  ctx.strokeStyle = hexToRgba(focus.glowColor, 0.55);
-  ctx.beginPath();
-  ctx.roundRect(statusX, topY, statusW, headerH, 999);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = focus.glowColor;
-  ctx.beginPath();
-  ctx.arc(statusX + 12, topY + headerH / 2, 4, 0, Math.PI * 2);
-  ctx.fill();
-
+  ctx.font = `650 ${Math.round(h * 0.058)}px ${font}`;
+  ctx.fillStyle = palette.muted;
+  ctx.fillText(s.modeLabel, pad, Math.round(h * 0.12), w * 0.4);
   ctx.fillStyle = meta.preview.text;
   ctx.textAlign = 'right';
-  ctx.fillText(statusLabel, w - pad - 27, topY + headerH / 2 + 0.5);
+  ctx.fillText(pipStatus(s, focus), w - pad, Math.round(h * 0.12), w * 0.45);
 
-  // Large left-aligned clock so pixel character stands unobscured on the right
   ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = meta.preview.text;
-  const clockSize = Math.max(36, Math.round(h * 0.25));
-  ctx.font = `800 ${clockSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-  ctx.fillText(s.clockText, innerLeft, Math.round(h * 0.56));
+  ctx.font = `750 ${Math.round(h * 0.074)}px ${font}`;
+  ctx.fillText(pipSubject(s), pad, Math.round(h * 0.32), columnWidth);
+  ctx.font = `650 ${Math.round(h * (s.clockText.length > 5 ? 0.22 : 0.29))}px ${font}`;
+  ctx.fillText(s.clockText, pad, Math.round(h * 0.52), columnWidth);
+  ctx.fillStyle = palette.muted;
+  ctx.font = `600 ${Math.round(h * 0.054)}px ${font}`;
+  if (s.taskTitle) ctx.fillText(s.taskTitle, pad, Math.round(h * 0.70), columnWidth);
+  ctx.fillText(`${s.purityPct}% purity`, pad, Math.round(h * 0.83), w * 0.3);
+  const message = s.toastText || (s.roomPeersCount ? `${s.roomPeersCount} studying in room` : '');
+  ctx.textAlign = 'right';
+  ctx.fillText(message, w - pad, Math.round(h * 0.83), w * 0.61);
 
-  // Focus State subtitle + Task line
-  ctx.fillStyle = focus.glowColor;
-  ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  ctx.fillText(`Hero Lv.${Math.max(1, s.heroLevel)} · ${focus.label}`, innerLeft, Math.round(h * 0.67));
+  const barY = Math.round(h * 0.91);
+  const barW = w - pad * 2;
+  const barH = Math.max(3, Math.round(h * 0.025));
+  ctx.fillStyle = palette.track;
+  ctx.beginPath();
+  ctx.roundRect(pad, barY, barW, barH, barH / 2);
+  ctx.fill();
 
-  ctx.fillStyle = mutedInk;
-  ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  const taskLine = (s.taskTitle || (s.isRunning ? 'Stay locked in' : 'Ready to focus')).slice(0, 32);
-  ctx.fillText(taskLine, innerLeft, Math.round(h * 0.77), Math.round(w * 0.54));
-
-  // Optional Room Peers indicator or Floating Loot/Milestone Toast on right corner
-  if (s.toastText) {
-    const toastStr = s.toastText.slice(0, 26);
-    ctx.font = '800 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    const tw = Math.ceil(ctx.measureText(toastStr).width) + 20;
-    const tx = w - pad - 16 - tw;
-    const ty = Math.round(h * 0.23);
-    ctx.fillStyle = isLight ? hexToRgba(meta.preview.card, 0.94) : hexToRgba(meta.preview.bg, 0.88);
-    ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 1.5;
+  const progress = Math.min(1, Math.max(0, s.progress));
+  if (progress > 0) {
+    ctx.fillStyle = palette.accent;
     ctx.beginPath();
-    ctx.roundRect(tx, ty, tw, 22, 999);
+    ctx.roundRect(pad, barY, barW * progress, barH, barH / 2);
     ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#fbbf24';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(toastStr, tx + tw / 2, ty + 11.5);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-  } else if ((s.roomPeersCount || 0) > 0) {
-    const peerStr = `👥 ${s.roomPeersCount} live`;
-    ctx.font = '700 10px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    const pw = Math.ceil(ctx.measureText(peerStr).width) + 16;
-    const px = w - pad - 16 - pw;
-    const py = Math.round(h * 0.23);
-    ctx.fillStyle = pillBg;
-    ctx.strokeStyle = pillBorder;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.roundRect(px, py, pw, 20, 999);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = mutedInk;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(peerStr, px + pw / 2, py + 10.5);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
   }
-
-  // Bottom progress track
-  const barY = h - pad - 20;
-  const barW = w - (pad + 18) * 2;
-  ctx.fillStyle = meta.colors.track;
-  ctx.beginPath();
-  ctx.roundRect(innerLeft, barY, barW, 8, 4);
-  ctx.fill();
-
-  const pct = Math.min(1, Math.max(0.03, s.progress));
-  const barGrad = ctx.createLinearGradient(innerLeft, barY, innerLeft + barW, barY);
-  barGrad.addColorStop(0, meta.preview.primary);
-  barGrad.addColorStop(1, focus.glowColor);
-  ctx.fillStyle = barGrad;
-  ctx.beginPath();
-  ctx.roundRect(innerLeft, barY, Math.max(12, barW * pct), 8, 4);
-  ctx.fill();
-
   ctx.restore();
 }
 
@@ -619,6 +546,7 @@ class FloatingPipEngine {
   private canvasEl: HTMLCanvasElement | null = null;
   private videoTimerId: number | null = null;
   private stream: MediaStream | null = null;
+  private opening = false;
   private activeKind: 'none' | 'doc' | 'video' = 'none';
   private animTick = 0;
   private latestState: PipTimerState = { ...DEFAULT_STATE };
@@ -699,28 +627,42 @@ class FloatingPipEngine {
   }
 
   async open(): Promise<boolean> {
-    if (typeof window === 'undefined') return false;
+    if (typeof window === 'undefined' || this.opening) return false;
+    this.opening = true;
+    try {
+      return await this.openWindow();
+    } finally {
+      this.opening = false;
+    }
+  }
+
+  private async openWindow(): Promise<boolean> {
     const docPip = (window as unknown as { documentPictureInPicture?: DocumentPictureInPictureApi })
       .documentPictureInPicture;
 
     if (docPip?.requestWindow) {
       try {
-        const win = await docPip.requestWindow({ width: 384, height: 176 });
+        const win = await docPip.requestWindow({ width: 384, height: 230 });
         this.docPipWin = win;
         this.activeKind = 'doc';
         this.setupDocPipDom(win);
         this.renderDocPip(true);
         this.startDocPipLoop(win);
+        win.addEventListener('resize', () => this.drawDocPipBackdrop());
         win.addEventListener('pagehide', () => {
+          if (this.docPipWin !== win) return;
           this.stopDocPipLoop();
           this.docPipWin = null;
           this.activeKind = 'none';
           this.emit();
-        });
+        }, { once: true });
         this.emit();
         return true;
       } catch {
-        // Fallback to Canvas -> Video PiP below
+        this.stopDocPipLoop();
+        this.docPipWin?.close();
+        this.docPipWin = null;
+        this.activeKind = 'none';
       }
     }
 
@@ -741,10 +683,10 @@ class FloatingPipEngine {
         video.style.opacity = '0.001';
         video.style.pointerEvents = 'none';
         video.addEventListener('leavepictureinpicture', () => {
-          this.stopVideoLoop();
+          this.releaseVideo();
           this.activeKind = 'none';
           this.emit();
-        });
+        }, { once: true });
         document.body.appendChild(video);
         this.videoEl = video;
       }
@@ -761,33 +703,40 @@ class FloatingPipEngine {
         return true;
       }
     } catch {
-      this.stopVideoLoop();
       this.activeKind = 'none';
       this.emit();
     }
+    this.releaseVideo();
     return false;
   }
 
   async close() {
     this.stopDocPipLoop();
     this.stopVideoLoop();
-    if (this.docPipWin) {
-      try {
-        this.docPipWin.close();
-      } catch {
-        // ignore
-      }
-      this.docPipWin = null;
-    }
-    if (typeof document !== 'undefined' && document.pictureInPictureElement) {
+    const win = this.docPipWin;
+    this.docPipWin = null;
+    win?.close();
+    if (this.videoEl && document.pictureInPictureElement === this.videoEl) {
       try {
         await document.exitPictureInPicture();
       } catch {
         // ignore
       }
     }
+    this.releaseVideo();
     this.activeKind = 'none';
     this.emit();
+  }
+
+  private releaseVideo() {
+    this.stopVideoLoop();
+    this.stream?.getTracks().forEach((track) => track.stop());
+    this.stream = null;
+    if (this.videoEl) {
+      this.videoEl.srcObject = null;
+      this.videoEl.remove();
+      this.videoEl = null;
+    }
   }
 
   private startDocPipLoop(win: Window) {
@@ -797,8 +746,10 @@ class FloatingPipEngine {
       if (!this.docPipWin || this.activeKind !== 'doc') return;
       if (now - this.docPipLastDraw >= 140) {
         this.docPipLastDraw = now;
-        this.animTick += 1;
-        this.drawDocPipBackdrop();
+        if (!win.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          this.animTick += 1;
+          this.drawDocPipBackdrop();
+        }
       }
       this.docPipRaf = win.requestAnimationFrame(step);
     };
@@ -823,8 +774,10 @@ class FloatingPipEngine {
         this.stopVideoLoop();
         return;
       }
-      this.animTick += 1;
-      this.renderCanvasHud();
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        this.animTick += 1;
+        this.renderCanvasHud();
+      }
     }, 220);
   }
 
@@ -837,145 +790,81 @@ class FloatingPipEngine {
 
   private setupDocPipDom(win: Window) {
     const doc = win.document;
-    doc.title = 'StudyPulse — Mini Focus HUD';
+    doc.title = 'StudyPulse · Floating timer';
+    doc.documentElement.lang = document.documentElement.lang || 'en';
+    const styles = doc.createElement('style');
+    styles.textContent = pipWindowStyles;
+    doc.head.append(styles);
     doc.body.innerHTML = `
-      <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Plus Jakarta Sans", "Segoe UI", sans-serif; }
-        :root {
-          --sp-bg: #09090b;
-          --sp-card: rgba(24,24,27,0.86);
-          --sp-border: rgba(255,255,255,0.14);
-          --sp-primary: #fafafa;
-          --sp-primary-text: #09090b;
-          --sp-accent: #38bdf8;
-          --sp-text: #fafafa;
-          --sp-muted: #a1a1aa;
-          --sp-track: rgba(255,255,255,0.12);
-          --sp-pill-bg: rgba(255,255,255,0.08);
-          --sp-glow: #fb923c;
-        }
-        html, body { width: 100%; height: 100%; overflow: hidden; background: var(--sp-bg); color: var(--sp-text); }
-        #sp-bg {
-          position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0;
-          pointer-events: none; image-rendering: pixelated;
-        }
-        .hud {
-          position: relative; z-index: 1; height: 100%;
-          display: flex; flex-direction: column; justify-content: space-between;
-          padding: 11px 13px; border: 1px solid var(--sp-border);
-        }
-        .top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-        .badge {
-          display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700;
-          padding: 4px 9px; border-radius: 999px; background: var(--sp-pill-bg);
-          border: 1px solid var(--sp-border); color: var(--sp-text);
-          max-width: 196px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-          backdrop-filter: blur(8px);
-        }
-        .dot { width: 7px; height: 7px; border-radius: 999px; flex-shrink: 0; }
-        .right-pills { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
-        .stage {
-          display: inline-flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 800;
-          padding: 3px 8px; border-radius: 999px; background: var(--sp-card);
-          border: 1px solid var(--sp-glow); color: var(--sp-text); letter-spacing: 0.02em;
-        }
-        .stage-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--sp-glow); flex-shrink: 0; }
-        .purity {
-          font-size: 10px; font-weight: 800; color: var(--sp-text);
-          background: var(--sp-pill-bg); border: 1px solid var(--sp-border);
-          padding: 3px 7px; border-radius: 999px;
-        }
-        .mid { display: flex; flex-direction: column; justify-content: center; gap: 2px; max-width: 62%; margin: 2px 0; }
-        .clock {
-          font-family: ui-monospace, SFMono-Regular, monospace; font-size: 33px; font-weight: 800;
-          letter-spacing: -0.02em; line-height: 1.05; font-variant-numeric: tabular-nums;
-          color: var(--sp-text);
-        }
-        .task {
-          font-size: 11px; font-weight: 600; color: var(--sp-muted);
-          white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-        }
-        .bottom { display: flex; flex-direction: column; gap: 7px; }
-        .track { width: 100%; height: 5px; border-radius: 999px; background: var(--sp-track); overflow: hidden; }
-        .bar {
-          height: 100%; border-radius: 999px;
-          background: linear-gradient(90deg, var(--sp-primary), var(--sp-glow));
-          transition: width 0.3s linear;
-        }
-        .actions { display: flex; gap: 6px; max-width: 72%; }
-        button {
-          border: 1px solid var(--sp-border); border-radius: 9px; padding: 5px 9px;
-          font-size: 11px; font-weight: 800; cursor: pointer;
-          background: var(--sp-card); color: var(--sp-text); backdrop-filter: blur(8px);
-        }
-        button.primary { flex: 1; background: var(--sp-primary); color: var(--sp-primary-text); border: 1px solid transparent; }
-        button.paused { flex: 1; background: var(--sp-pill-bg); color: var(--sp-text); border: 1px solid var(--sp-border); }
-        .subline { display: flex; align-items: center; gap: 6px; }
-        .peers {
-          font-size: 10px; font-weight: 700; color: var(--sp-muted);
-          background: var(--sp-pill-bg); border: 1px solid var(--sp-border);
-          padding: 2px 7px; border-radius: 999px; display: none;
-        }
-        .toast {
-          font-size: 10px; font-weight: 800; color: #fbbf24;
-          background: var(--sp-card); border: 1px solid #fbbf24;
-          padding: 2px 8px; border-radius: 999px; display: none;
-        }
-      </style>
-      <canvas id="sp-bg"></canvas>
-      <div class="hud">
-        <div class="top">
-          <span class="badge"><span id="sp-dot" class="dot"></span><span id="sp-sub"></span></span>
-          <span class="right-pills">
-            <span class="stage"><span class="stage-dot"></span><span id="sp-stage"></span></span>
-            <span id="sp-purity" class="purity"></span>
-          </span>
-        </div>
-        <div class="mid">
-          <div id="sp-clock" class="clock">25:00</div>
-          <div class="subline">
-            <div id="sp-task" class="task"></div>
-            <span id="sp-peers" class="peers"></span>
-            <span id="sp-toast" class="toast"></span>
+      <main class="pip">
+        <header class="pip-header">
+          <span id="sp-mode" class="pip-mode"></span>
+          <span id="sp-status" class="pip-status"></span>
+        </header>
+        <div class="pip-main">
+          <div class="pip-reading">
+            <div id="sp-subject" class="pip-subject"></div>
+            <div id="sp-clock" class="pip-clock" role="timer"></div>
+            <div id="sp-task" class="pip-task" hidden></div>
+          </div>
+          <div class="pip-scene">
+            <canvas id="sp-bg" aria-hidden="true"></canvas>
           </div>
         </div>
-        <div class="bottom">
-          <div class="track"><div id="sp-bar" class="bar"></div></div>
-          <div class="actions">
-            <button id="sp-boost">+5m</button>
-            <button id="sp-toggle" class="primary">Pause</button>
-            <button id="sp-task-done" style="display:none" title="Complete current study task">✓ Done</button>
-            <button id="sp-finish">Finish</button>
+        <div>
+          <div class="pip-meta">
+            <span id="sp-purity" class="pip-purity"></span>
+            <span id="sp-room" class="pip-room" hidden></span>
+            <span id="sp-toast" class="pip-toast" role="status" hidden></span>
           </div>
+          <progress id="sp-progress" class="pip-progress" max="1" value="0" aria-label="Timer progress"></progress>
         </div>
-      </div>
+        <div class="pip-controls" role="group" aria-label="Timer controls">
+          <button type="button" id="sp-toggle" class="pip-primary">Start</button>
+          <button type="button" id="sp-boost" aria-label="Add 5 minutes">+5m</button>
+          <button type="button" id="sp-task-done" aria-label="Complete current study task" hidden>Done</button>
+          <button type="button" id="sp-finish" title="Review and save in StudyPulse">Finish</button>
+        </div>
+      </main>
     `;
     doc.getElementById('sp-toggle')?.addEventListener('click', () => this.actions.onToggleRun());
     doc.getElementById('sp-boost')?.addEventListener('click', () => this.actions.onBoost5m());
-    doc.getElementById('sp-task-done')?.addEventListener('click', () => this.actions.onCompleteTask?.());
-    doc.getElementById('sp-finish')?.addEventListener('click', () => this.actions.onFinish());
+    doc.getElementById('sp-finish')?.addEventListener('click', () => {
+      this.actions.onFinish();
+      window.focus();
+    });
+    const taskButton = doc.querySelector<HTMLButtonElement>('#sp-task-done');
+    taskButton?.addEventListener('click', async () => {
+      taskButton.disabled = true;
+      try {
+        await this.actions.onCompleteTask?.();
+      } catch {
+        const toast = doc.getElementById('sp-toast');
+        if (toast) {
+          toast.hidden = false;
+          toast.textContent = 'Could not complete task';
+        }
+      } finally {
+        taskButton.disabled = false;
+      }
+    });
   }
 
   private applyDocPipTheme(doc: Document, meta: UiThemeMeta, focus: PipFocusStateInfo) {
     const root = doc.documentElement.style;
-    const isLight = meta.light;
-    root.setProperty('--sp-bg', meta.preview.bg);
-    root.setProperty(
-      '--sp-card',
-      meta.preview.card.startsWith('#') ? hexToRgba(meta.preview.card, isLight ? 0.88 : 0.84) : meta.preview.card
-    );
-    root.setProperty('--sp-border', meta.preview.border);
-    root.setProperty('--sp-primary', meta.preview.primary);
-    root.setProperty('--sp-primary-text', meta.preview.primaryText);
-    root.setProperty('--sp-accent', meta.colors.accent);
-    root.setProperty('--sp-text', meta.preview.text);
-    root.setProperty('--sp-muted', hexToRgba(meta.preview.text, isLight ? 0.65 : 0.68));
-    root.setProperty('--sp-track', meta.colors.track);
-    root.setProperty(
-      '--sp-pill-bg',
-      isLight ? hexToRgba(meta.preview.text, 0.06) : hexToRgba('#ffffff', 0.08)
-    );
-    root.setProperty('--sp-glow', focus.glowColor);
+    const palette = pipPalette(meta);
+    root.colorScheme = meta.light ? 'light' : 'dark';
+    root.setProperty('--pip-bg', meta.preview.bg);
+    root.setProperty('--pip-surface', `color-mix(in srgb, ${meta.preview.bg} 93%, ${meta.preview.text})`);
+    root.setProperty('--pip-hover', `color-mix(in srgb, ${meta.preview.bg} 85%, ${meta.preview.text})`);
+    root.setProperty('--pip-border', palette.border);
+    root.setProperty('--pip-control-border', hexToRgba(meta.preview.text, meta.light ? 0.58 : 0.48));
+    root.setProperty('--pip-accent', palette.accent);
+    root.setProperty('--pip-on-accent', palette.onAccent);
+    root.setProperty('--pip-ink', meta.preview.text);
+    root.setProperty('--pip-muted', palette.muted);
+    root.setProperty('--pip-track', palette.track);
+    root.setProperty('--pip-status-color', focus.glowColor);
   }
 
   private drawDocPipBackdrop() {
@@ -984,8 +873,9 @@ class FloatingPipEngine {
     const canvas = win.document.getElementById('sp-bg') as HTMLCanvasElement | null;
     if (!canvas) return;
 
-    const w = Math.max(240, win.innerWidth || 384);
-    const h = Math.max(120, win.innerHeight || 176);
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (!w || !h) return;
     const dpr = Math.min(2, win.devicePixelRatio || 1);
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
@@ -1010,51 +900,40 @@ class FloatingPipEngine {
     const focus = getPipFocusState(s, meta);
     this.applyDocPipTheme(doc, meta, focus);
 
-    const dot = doc.getElementById('sp-dot');
-    const sub = doc.getElementById('sp-sub');
-    const stage = doc.getElementById('sp-stage');
-    const purity = doc.getElementById('sp-purity');
-    const clock = doc.getElementById('sp-clock');
-    const task = doc.getElementById('sp-task');
-    const bar = doc.getElementById('sp-bar');
-    const toggleBtn = doc.getElementById('sp-toggle');
-    const taskDoneBtn = doc.getElementById('sp-task-done') as HTMLButtonElement | null;
-    const peersEl = doc.getElementById('sp-peers');
-    const toastEl = doc.getElementById('sp-toast');
+    const setText = (id: string, text: string, optional = false) => {
+      const element = doc.getElementById(id);
+      if (!element) return;
+      if (element.textContent !== text) element.textContent = text;
+      if (optional) {
+        element.hidden = !text;
+        element.title = text;
+      }
+    };
 
-    if (dot) dot.style.backgroundColor = s.subjectColor || meta.colors.accent;
-    if (sub) sub.textContent = `${s.modeLabel} • ${s.subjectName}`;
-    if (stage) stage.textContent = focus.label;
-    if (purity) purity.textContent = `🛡 ${s.purityPct}%`;
-    if (clock) clock.textContent = s.clockText;
-    if (task) task.textContent = s.taskTitle || focus.label;
-    if (bar) bar.style.width = `${Math.round(Math.min(1, Math.max(0, s.progress)) * 100)}%`;
-    if (toggleBtn) {
-      toggleBtn.textContent = s.isRunning ? 'Pause' : 'Resume';
-      toggleBtn.className = s.isRunning ? 'paused' : 'primary';
-    }
-    if (taskDoneBtn) {
-      taskDoneBtn.style.display = s.activeTaskId ? 'inline-block' : 'none';
-    }
-    if (peersEl) {
-      if ((s.roomPeersCount || 0) > 0) {
-        peersEl.style.display = 'inline-block';
-        peersEl.textContent = `👥 ${s.roomPeersCount} live`;
-      } else {
-        peersEl.style.display = 'none';
-      }
-    }
-    if (toastEl) {
-      if (s.toastText) {
-        toastEl.style.display = 'inline-block';
-        toastEl.textContent = s.toastText;
-      } else {
-        toastEl.style.display = 'none';
-      }
-    }
-    if (redrawBackdrop) {
-      this.drawDocPipBackdrop();
-    }
+    setText('sp-mode', s.modeLabel);
+    setText('sp-status', pipStatus(s, focus));
+    setText('sp-subject', pipSubject(s));
+    setText('sp-clock', s.clockText);
+    setText('sp-task', s.taskTitle, true);
+    setText('sp-purity', `${s.purityPct}% purity`);
+    setText('sp-room', !s.toastText && s.roomPeersCount ? `${s.roomPeersCount} studying in room` : '', true);
+    setText('sp-toast', s.toastText || '', true);
+    doc.getElementById('sp-subject')?.setAttribute('title', pipSubject(s));
+    const art = doc.querySelector<HTMLElement>('.pip-scene');
+    if (art) art.title = `Hero Lv. ${s.heroLevel} · ${focus.label}`;
+    const clock = doc.getElementById('sp-clock');
+    if (clock) clock.dataset.long = String(s.clockText.length > 5);
+
+    const progress = doc.querySelector<HTMLProgressElement>('#sp-progress');
+    if (progress) progress.value = Math.min(1, Math.max(0, s.progress));
+
+    setText('sp-toggle', s.isRunning ? 'Pause' : s.elapsedSec > 0 ? 'Resume' : 'Start');
+    const finish = doc.querySelector<HTMLButtonElement>('#sp-finish');
+    if (finish) finish.disabled = s.elapsedSec < 5;
+    const taskDone = doc.querySelector<HTMLButtonElement>('#sp-task-done');
+    if (taskDone) taskDone.hidden = !s.activeTaskId || !this.actions.onCompleteTask;
+
+    if (redrawBackdrop) this.drawDocPipBackdrop();
   }
 
   private renderCanvasHud() {

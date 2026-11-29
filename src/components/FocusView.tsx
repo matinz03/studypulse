@@ -40,7 +40,7 @@ import { FocusSpirit, getSpiritStage } from './FocusSpirit';
 import { UniversityVaultPanel } from './UniversityVaultPanel';
 import { SubjectManagerModal, SUBJECT_PALETTE_12 } from './SubjectManagerModal';
 import { ActiveTimerState, Room, ShadowSlaveState, StudyTask, Subject, SubjectStat, TimerMode, UniversityData } from '../types';
-import { ThemeId, getThemeMeta, resolveAccent } from '../themes';
+import { ThemeId, getThemeMeta, resolveAccent, readableThemeColor } from '../themes';
 import { SAVED_MIX_PRESETS, SoundPreset, TrackKey } from '../utils/soundEngine';
 
 interface FocusViewProps {
@@ -961,7 +961,7 @@ export function FocusView({
               <div className="flex flex-wrap items-center justify-between gap-1.5">
                 <span className="font-extrabold text-white flex items-center gap-1.5">
                   <span>{shadowSlave.aspect.icon}</span>
-                  <span style={{ color: shadowSlave.aspect.primaryColor }}>[{shadowSlave.aspect.name}]</span>
+                  <span style={{ color: readableThemeColor(shadowSlave.aspect.primaryColor) }}>[{shadowSlave.aspect.name}]</span>
                   <span className="text-slate-400 font-semibold">
                     • {shadowSlave.rank} {shadowSlave.coreClass.name}
                   </span>

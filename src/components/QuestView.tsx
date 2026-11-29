@@ -1,3 +1,4 @@
+import { readableThemeColor } from '../themes';
 import { useCallback, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -212,7 +213,7 @@ export function QuestView({
             </div>
             {ss && (
               <div className="text-xs font-extrabold text-white mt-0.5 flex flex-wrap items-center gap-1.5">
-                <span style={{ color: ss.aspect.primaryColor }}>[{ss.aspect.name}]</span>
+                <span style={{ color: readableThemeColor(ss.aspect.primaryColor) }}>[{ss.aspect.name}]</span>
                 <span className="text-slate-400">•</span>
                 <span>{ss.rank} {ss.coreClass.name} ({ss.coreCount} Core{ss.coreCount > 1 ? 's' : ''})</span>
                 <span className="text-slate-400">•</span>
@@ -335,7 +336,7 @@ export function QuestView({
           </div>
         )}
         {ss?.lastWhisper && (
-          <div className="px-3 py-1.5 rounded-xl bg-black/45 border border-white/10 text-[11px] italic text-slate-200">
+          <div className="px-3 py-1.5 rounded-xl sp-inset border border-white/10 text-[11px] italic text-slate-200">
             {ss.lastWhisper}
           </div>
         )}
@@ -359,7 +360,7 @@ export function QuestView({
           <div className="p-3 rounded-2xl sp-inset space-y-2.5">
             {/* Active Creature HUD + Intent */}
             {ss.activeCombat && (
-              <div className="p-2.5 rounded-xl bg-black/45 border border-white/10 space-y-1.5">
+              <div className="p-2.5 rounded-xl sp-inset border border-white/10 space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <div className="text-xs font-extrabold text-white">
                     {ss.activeCombat.isBoss ? '👑 ' : '⚔️ '}
@@ -699,15 +700,15 @@ export function QuestView({
                 🌑 Rising Black Sea Survival Doctrine
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[10px]">
-                <div className="p-2 rounded-xl bg-black/35 border border-sky-400/25">
+                <div className="p-2 rounded-xl sp-inset border border-sky-400/25">
                   <div className="font-extrabold text-sky-300">☀️ Daylight (0–49%)</div>
                   <div className="text-slate-300 mt-0.5">Low coral plains exposed. Safest window to farm Soul Fragments & hunt lesser abominations.</div>
                 </div>
-                <div className="p-2 rounded-xl bg-black/35 border border-amber-400/25">
+                <div className="p-2 rounded-xl sp-inset border border-amber-400/25">
                   <div className="font-extrabold text-amber-300">🌅 Dusk Tide (50–74%)</div>
                   <div className="text-slate-300 mt-0.5">Dark waters surge upward. Ascend to a High Statue node or finish your current encounter.</div>
                 </div>
-                <div className="p-2 rounded-xl bg-black/35 border border-rose-500/35">
+                <div className="p-2 rounded-xl sp-inset border border-rose-500/35">
                   <div className="font-extrabold text-rose-300">🌑 Flooded Night (75–100%)</div>
                   <div className="text-slate-300 mt-0.5">All Low Coral tiles submerge! Rest at High Statues (⛰️) to avoid abyssal attrition.</div>
                 </div>
@@ -880,7 +881,7 @@ export function QuestView({
                 </span>
                 <div className="min-w-0">
                   <div className="text-xs font-extrabold text-white">
-                    Aspect: <span style={{ color: ss.aspect.primaryColor }}>[{ss.aspect.name}]</span>{' '}
+                    Aspect: <span style={{ color: readableThemeColor(ss.aspect.primaryColor) }}>[{ss.aspect.name}]</span>{' '}
                     <span className="text-[10px] font-bold text-slate-400">({ss.aspect.rank} Rank)</span>
                   </div>
                   <div className="text-[11px] text-amber-200 font-bold">

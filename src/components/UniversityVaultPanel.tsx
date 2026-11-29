@@ -749,7 +749,7 @@ export function UniversityVaultPanel({
                   )}
 
                   {flipped ? (
-                    <div className="p-2.5 rounded-xl bg-black/25 border border-white/10 space-y-2">
+                    <div className="p-2.5 rounded-xl sp-inset border border-white/10 space-y-2">
                       <div className="text-[11px] text-slate-200 leading-relaxed whitespace-pre-line">
                         {activeCard.back}
                       </div>
