@@ -1190,7 +1190,7 @@ function pickUniqueItems(pool, count) {
 }
 
 function createCombatFromNode(node, actNum = 1) {
-  if (!node) return null;
+  if (!node || node.peaceful) return null;
   return {
     nodeId: node.id,
     enemyKey: node.enemyKey || 'slime',
@@ -1208,6 +1208,23 @@ function createCombatFromNode(node, actNum = 1) {
     fragments: node.fragments || 1,
     shards: node.shards || 8,
   };
+}
+
+function quietEncounter(node, cleared) {
+  return node.peaceful || ((node.isBoss || node.route) && cleared.includes(node.id));
+}
+
+function enterShadowNode(ss, node) {
+  ss.currentNodeId = node.id;
+  ss.activeCombat = quietEncounter(node, ss.clearedNodeIds) ? null : createCombatFromNode(node, ss.arcAct);
+}
+
+function routeLock(node, ss) {
+  if (node.route && node.route !== ss.bellRoute) return 'Choose your path on the ash road.';
+  if (node.id === 'buried_bell' && !ss.clearedNodeIds.includes(ss.bellRoute === 'scout' ? 'hollow_steps' : 'lamp_house')) {
+    return 'Reach the belfry by clearing your chosen path.';
+  }
+  return null;
 }
 
 function rollFreshShadowIdentity(userId, salt = 0) {
@@ -1243,8 +1260,10 @@ export function ensureShadowSlaveState(flags, profile) {
   const flawId =
     existing && SS_FLAWS.some((f) => f.id === existing.flawId) ? existing.flawId : freshId.flawId;
 
-  const arcAct = Math.max(1, Math.min(4, Number(existing?.arcAct || 1)));
-  const maxArcAct = Math.max(arcAct, Math.min(4, Number(existing?.maxArcAct || 1)));
+  const cleared = Array.isArray(existing?.clearedNodeIds) ? existing.clearedNodeIds : [];
+  const lastAct = SS_ARC1_ACTS.length;
+  const arcAct = Math.max(1, Math.min(lastAct, Number(existing?.arcAct || 1)));
+  const maxArcAct = Math.max(arcAct, cleared.includes('crimson_throne') ? 5 : 1, Math.min(lastAct, Number(existing?.maxArcAct || 1)));
   const actDef = SS_ARC1_ACTS.find((a) => a.act === arcAct) || SS_ARC1_ACTS[0];
   const nodeExists = actDef.nodes.some((n) => n.id === existing?.currentNodeId);
   const currentNodeId = nodeExists ? existing.currentNodeId : actDef.nodes[0].id;
@@ -1268,7 +1287,8 @@ export function ensureShadowSlaveState(flags, profile) {
       ? existing.echoes
       : [{ id: 'stone_saint', unlocked: false, awakened: false, level: 1, fragmentsFed: 0 }];
 
-  const activeCombat =
+  const rematch = curNode.isBoss && arcAct < 5 && existing?.activeCombat?.rematch && existing.activeCombat.nodeId === curNode.id;
+  const activeCombat = quietEncounter(curNode, cleared) && !rematch ? null :
     existing?.activeCombat && existing.activeCombat.hp > 0
       ? existing.activeCombat
       : createCombatFromNode(curNode, arcAct);
@@ -1289,7 +1309,8 @@ export function ensureShadowSlaveState(flags, profile) {
     arcAct,
     maxArcAct,
     currentNodeId,
-    clearedNodeIds: Array.isArray(existing?.clearedNodeIds) ? existing.clearedNodeIds : [],
+    clearedNodeIds: cleared,
+    bellRoute: ['scout', 'escort'].includes(existing?.bellRoute) ? existing.bellRoute : null,
     sunProgress: Math.max(0, Math.min(100, Number(existing?.sunProgress ?? 18))),
     shadowWrap: ['weapon', 'body', 'echo'].includes(existing?.shadowWrap) ? existing.shadowWrap : 'weapon',
     activeCombat,
@@ -1378,7 +1399,8 @@ function buildShadowSlaveClientState(ss) {
     heroMaxHp: ss.heroMaxHp,
     arcAct: ss.arcAct,
     maxArcAct: ss.maxArcAct,
-    currentAct,
+    bellRoute: ss.bellRoute,
+    currentAct: { ...currentAct, nodes: currentAct.nodes.map(node => ({ ...node, lockedReason: routeLock(node, ss) })) },
     allActs: SS_ARC1_ACTS.map((a) => ({
       act: a.act,
       key: a.key,
@@ -4241,19 +4263,36 @@ export function updateIdleConfig(db, user, userStats, payload = {}) {
       customEvents.push({ kind: 'guard', target: 'hero', text: `🌑 WRAP ${t.toUpperCase()}` });
     } else if (actionType === 'select_act') {
       const targetAct = Number(actPayload.act || 1);
-      if (targetAct < 1 || targetAct > ss.maxArcAct) {
+      if (!Number.isInteger(targetAct) || targetAct < 1 || targetAct > ss.maxArcAct) {
         throw new Error(`Conquer the Boss of Act ${ss.maxArcAct} before entering Act ${targetAct}!`);
       }
       const nextActDef = SS_ARC1_ACTS.find((a) => a.act === targetAct) || SS_ARC1_ACTS[0];
       ss.arcAct = targetAct;
-      ss.currentNodeId = nextActDef.nodes[0].id;
+      enterShadowNode(ss, nextActDef.nodes[0]);
       ss.sunProgress = 15;
-      ss.activeCombat = createCombatFromNode(nextActDef.nodes[0], targetAct);
       msg = `🗺️ Entered ${nextActDef.title}`;
       ss.lastWhisper = `[Nightmare Spell]: ${nextActDef.title} — ${nextActDef.subtitle}`;
+    } else if (actionType === 'replay_guardian') {
+      const node = actDef.nodes.find(node => node.id === ss.currentNodeId);
+      if (ss.arcAct >= 5 || !node?.isBoss || !ss.clearedNodeIds.includes(node.id) || ss.activeCombat) {
+        throw new Error('Return to a defeated Forgotten Shore guardian to challenge it again.');
+      }
+      ss.activeCombat = { ...createCombatFromNode(node, ss.arcAct), rematch: true };
+      ss.lastWhisper = msg = `You call to the shade of ${node.enemyName}. It answers.`;
+    } else if (actionType === 'choose_bell_route') {
+      if (ss.currentNodeId !== 'ash_road' || ss.bellRoute || !['scout', 'escort'].includes(actPayload.route)) {
+        throw new Error('Choose a path once at the Road of Three Footprints.');
+      }
+      ss.bellRoute = actPayload.route;
+      const path = actDef.nodes.find(node => node.route === ss.bellRoute);
+      enterShadowNode(ss, path);
+      ss.lastWhisper = msg = path.desc;
     } else if (actionType === 'move_node') {
       const targetNode = actDef.nodes.find((n) => n.id === String(actPayload.nodeId || ''));
       if (!targetNode) throw new Error('Target 3D Nightmare node not found in current Act.');
+      const locked = routeLock(targetNode, ss);
+      if (locked) throw new Error(locked);
+      if (targetNode.id === ss.currentNodeId && !ss.activeCombat) throw new Error('You are already here.');
       if (targetNode.id === ss.currentNodeId && ss.activeCombat && ss.activeCombat.hp > 0) {
         msg = `⚔️ Engaging ${ss.activeCombat.name} at ${targetNode.name}.`;
       } else {
@@ -4271,9 +4310,8 @@ export function updateIdleConfig(db, user, userStats, payload = {}) {
           const shardPenalty = Math.min(profile.shards, Math.max(0, Math.round(profile.shards * 0.25)));
           ss.heroHp = Math.max(18, Math.round(ss.heroHp * 0.65));
           if (ss.memories[0]) ss.memories[0].durability = Math.max(25, (ss.memories[0].durability ?? 100) - 15);
-          ss.currentNodeId = safeNode.id;
           ss.sunProgress = 20;
-          ss.activeCombat = createCombatFromNode(safeNode, ss.arcAct);
+          enterShadowNode(ss, safeNode);
           if (shardPenalty > 0) {
             db.prepare('UPDATE game_profiles SET shards = MAX(0, shards - ?) WHERE user_id = ?').run(shardPenalty, user.id);
           }
@@ -4281,10 +4319,9 @@ export function updateIdleConfig(db, user, userStats, payload = {}) {
           ss.lastWhisper = `[The Dark Sea]: Never linger in the low coral after Dusk!`;
           customEvents.push({ kind: 'enemy_hit', target: 'hero', text: '🌊 BLACK SEA TIDE!' });
         } else {
-          ss.currentNodeId = targetNode.id;
-          ss.activeCombat = createCombatFromNode(targetNode, ss.arcAct);
-          msg = `🧭 Moved to ${targetNode.name} (${targetNode.altitude === 'high' ? 'High Safe Stone' : 'Low Coral'}) — Encountered ${targetNode.enemyName}!`;
-          ss.lastWhisper = `[${targetNode.name}]: ${targetNode.desc}`;
+          enterShadowNode(ss, targetNode);
+          msg = ss.activeCombat ? `Entered ${targetNode.name}. ${ss.activeCombat.name} awaits.` : targetNode.desc;
+          ss.lastWhisper = targetNode.desc;
           customEvents.push({ kind: 'step', target: 'hero', text: `${targetNode.name}` });
         }
       }
@@ -4292,7 +4329,7 @@ export function updateIdleConfig(db, user, userStats, payload = {}) {
       const move = ['slash', 'deflect', 'aspect_art'].includes(actPayload.move) ? actPayload.move : 'slash';
       const curNode = actDef.nodes.find((n) => n.id === ss.currentNodeId) || actDef.nodes[0];
       if (!ss.activeCombat || ss.activeCombat.hp <= 0) {
-        ss.activeCombat = createCombatFromNode(curNode, ss.arcAct);
+        throw new Error('This encounter is over. Choose a destination.');
       }
       const combat = ss.activeCombat;
       const moveCost = move === 'aspect_art' ? 18 : move === 'deflect' ? 5 : 6;
@@ -4312,7 +4349,7 @@ export function updateIdleConfig(db, user, userStats, payload = {}) {
         : 0;
 
       if (move === 'deflect') {
-        const cleanStagger = ss.shadowWrap === 'body' || combat.intent === 'HEAVY_CRUSH' || Math.random() < 0.72;
+        const cleanStagger = (ss.shadowWrap === 'body' && curNode.route !== 'scout') || combat.intent === 'HEAVY_CRUSH' || Math.random() < 0.72;
         ss.soulEssence = Math.min(ss.maxSoulEssence, ss.soulEssence + 17); // Net +12
         const riposte = Math.round(totalAtk * 0.55);
         combat.hp = Math.max(0, combat.hp - riposte);
@@ -4395,7 +4432,7 @@ export function updateIdleConfig(db, user, userStats, payload = {}) {
 
         // Act Boss unlock
         if (combat.isBoss) {
-          if (ss.arcAct >= ss.maxArcAct && ss.maxArcAct < 4) {
+          if (ss.arcAct >= ss.maxArcAct && ss.maxArcAct < SS_ARC1_ACTS.length) {
             ss.maxArcAct = ss.arcAct + 1;
             spellDropText += ` • 🔓 UNLOCKED ACT ${ss.maxArcAct}!`;
           }
@@ -4411,20 +4448,31 @@ export function updateIdleConfig(db, user, userStats, payload = {}) {
 
         ss.lastWhisper = `[You have slain ${combat.rank} ${combat.enemyClass}: ${combat.name}. +${fragsEarned} Soul Fragments (${ss.soulFragments}/1,000), +${shardsEarned}✦.${spellDropText}]`;
         msg = ss.lastWhisper;
-        ss.activeCombat = createCombatFromNode(curNode, ss.arcAct);
+        enterShadowNode(ss, curNode);
       } else {
         // Enemy counterattack
-        const bodyMit = ss.shadowWrap === 'body' ? 0.35 : 0.85;
+        const bodyMit = ss.shadowWrap === 'body' && curNode.route !== 'scout' ? 0.35 : 0.85;
+        const keeper = curNode.id === 'buried_bell';
+        const readShadow = keeper && move === (combat.intent === 'HEAVY_CRUSH' ? 'deflect' : 'slash');
+        const ward = keeper && ss.bellRoute === 'escort' && !combat.wardSpent;
+        if (ward && !readShadow) combat.wardSpent = true;
         const stagMit = combat.staggered ? 0.25 : 1.0;
-        const incoming = Math.max(3, Math.round((combat.atk * bodyMit - totalDef * 0.35) * stagMit));
+        const incoming = (readShadow || ward) ? 0 : Math.max(3, Math.round((combat.atk * bodyMit - totalDef * 0.35) * stagMit));
         ss.heroHp = Math.max(0, ss.heroHp - incoming);
-        combat.intent = Math.random() < 0.45 ? 'HEAVY_CRUSH' : 'CLAW_SWIPE';
+        if (keeper) {
+          combat.lastIntent = combat.intent;
+          combat.intent = combat.intent === 'HEAVY_CRUSH' ? 'SHADOW_POUNCE' : 'HEAVY_CRUSH';
+          if (readShadow) {
+            combat.staggered = true;
+            combat.staggerTurns = ss.bellRoute === 'scout' ? 2 : 1;
+            msg += ' You intercepted the shadow. Its guard breaks.';
+          } else if (ward) msg += ' The survivors lift their lamp. The first blow passes through you.';
+        } else combat.intent = Math.random() < 0.45 ? 'HEAVY_CRUSH' : 'CLAW_SWIPE';
         if (ss.heroHp <= 0) {
           const safeNode = actDef.nodes.find((n) => n.altitude === 'high') || actDef.nodes[0];
           ss.heroHp = Math.round(ss.heroMaxHp * 0.4);
-          ss.currentNodeId = safeNode.id;
           ss.sunProgress = 18;
-          ss.activeCombat = createCombatFromNode(safeNode, ss.arcAct);
+          enterShadowNode(ss, safeNode);
           msg = `💀 Overwhelmed by ${combat.name}! Emergency retreat to ${safeNode.name} at Dawn.`;
           ss.lastWhisper = `[Emergency Tether]: Rest at High Ground or Strengthen Memories before challenging stronger Nightmare Creatures.`;
           customEvents.push({ kind: 'enemy_hit', target: 'hero', text: '💀 RETREATED TO STATUE!' });
@@ -4440,13 +4488,12 @@ export function updateIdleConfig(db, user, userStats, payload = {}) {
       if (ss.sunProgress >= 75 && actDef.nodes.find((n) => n.id === ss.currentNodeId)?.altitude === 'low') {
         throw new Error('Too late! The Black Sea is already flooding low ground — escape to a High Statue node!');
       }
-      ss.currentNodeId = highNode.id;
       ss.sunProgress = 10;
       ss.heroHp = ss.heroMaxHp;
       ss.soulEssence = Math.min(ss.maxSoulEssence, ss.soulEssence + 45);
-      ss.activeCombat = createCombatFromNode(highNode, ss.arcAct);
+      enterShadowNode(ss, highNode);
       msg = `🏕️ Camped atop ${highNode.name} until Dawn! Restored full HP (${ss.heroHp}) & +45 Soul Essence.`;
-      ss.lastWhisper = `[Dawn Breaks]: The Black Sea recedes across the Crimson Coral.`;
+      ss.lastWhisper = ss.arcAct === 5 ? 'The lamp burns steadily. Your strength returns.' : '[Dawn Breaks]: The Black Sea recedes across the Crimson Coral.';
       customEvents.push({ kind: 'heal', target: 'hero', text: '☀️ DAWN +45⚡' });
     } else if (actionType === 'weave_memory') {
       const mem = ss.memories.find((m) => m.id === String(actPayload.memoryId || ''));

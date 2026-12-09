@@ -1297,13 +1297,14 @@ export function App() {
     }
   }
 
-  async function callGameApi(url: string, body?: Record<string, unknown>): Promise<GameActionResponse> {
+  async function callGameApi(url: string, body?: Record<string, unknown>, inlineFeedback = false): Promise<GameActionResponse> {
     try {
       const res: GameActionResponse = await apiFetch(url, {
         method: 'POST',
         body: body ? JSON.stringify(body) : undefined,
       });
       applyServerStatePatch(res);
+      if (inlineFeedback) return res;
       if (res.greatSuccess) {
         pushToast('🍀 Lucky Great Success (+2 Forge Levels)!');
       } else if (res.message) {
@@ -1313,6 +1314,7 @@ export function App() {
       }
       return res;
     } catch (err) {
+      if (inlineFeedback) throw err;
       const msg = err instanceof Error ? err.message : 'Action failed';
       pushToast(msg);
       return { game: data!.game, user: data!.user };
@@ -1338,7 +1340,7 @@ export function App() {
     extractLoop?: boolean;
     toggleAutoArchitect?: boolean;
     shadowAction?: ShadowActionPayload;
-  }) => callGameApi('/api/game/idle/config', payload);
+  }) => callGameApi('/api/game/idle/config', payload, Boolean(payload.shadowAction));
   const handleIdleUpgradeProf = (professionId: string) =>
     callGameApi('/api/game/idle/upgrade-profession', { professionId });
   const handleIdleAscend = () => callGameApi('/api/game/idle/ascend');

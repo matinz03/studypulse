@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { buildLandmark, creatureRig, disposeScene } from './nightmareScenery';
 import { ShadowSlaveState } from '../types';
 
 interface ShadowSlave3DCanvasProps {
@@ -32,8 +33,10 @@ export function ShadowSlave3DCanvas({
   onSelectNode,
 }: ShadowSlave3DCanvasProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const stateRef = useRef({ shadowSlave, viewMode, onSelectNode });
-  stateRef.current = { shadowSlave, viewMode, onSelectNode };
+  const [survey, setSurvey] = useState(false);
+  const art = '/quest/' + (viewMode === 'soul_sea' ? 'soul_sea' : shadowSlave.currentAct.key) + '.webp';
+  const stateRef = useRef({ shadowSlave, viewMode, onSelectNode, survey });
+  stateRef.current = { shadowSlave, viewMode, onSelectNode, survey };
 
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const hitFlashRef = useRef(0);
@@ -48,7 +51,7 @@ export function ShadowSlave3DCanvas({
 
     let renderer: THREE.WebGLRenderer | null = null;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false });
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: true });
     } catch {
       setWebglUnavailable(true);
       return;
@@ -61,6 +64,7 @@ export function ShadowSlave3DCanvas({
 
     setWebglUnavailable(false);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(0, 0);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.width = '100%';
@@ -71,6 +75,9 @@ export function ShadowSlave3DCanvas({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
+    const fog = new THREE.FogExp2('#020308', .032);
+    scene.fog = fog;
+    const sky = new THREE.Color();
     const camera = new THREE.PerspectiveCamera(44, Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight), 0.1, 100);
 
     // Lighting rig
@@ -126,38 +133,9 @@ export function ShadowSlave3DCanvas({
     seaMesh.position.y = -0.8;
     dreamGroup.add(seaMesh);
 
-    // Distant Crimson Spire Monument
-    const spireMat = new THREE.MeshStandardMaterial({
-      color: '#6b0f1a',
-      emissive: '#9f1239',
-      emissiveIntensity: 0.35,
-      roughness: 0.45,
-    });
-    const spireCone = new THREE.Mesh(new THREE.ConeGeometry(1.4, 11.5, 6), spireMat);
-    spireCone.position.set(6.5, 4.2, -9.2);
-    dreamGroup.add(spireCone);
-
-    // Decorative Crimson Coral Spires around the Valley
-    const coralMat = new THREE.MeshStandardMaterial({
-      color: '#881337',
-      roughness: 0.65,
-      metalness: 0.15,
-    });
-    const coralPositions: [number, number, number, number][] = [
-      [-5.6, 0.4, -3.4, 1.3],
-      [-2.5, 0.3, -4.2, 1.0],
-      [1.8, 0.4, -4.6, 1.4],
-      [5.4, 0.3, -3.5, 1.2],
-      [-5.2, 0.3, 3.2, 1.1],
-      [4.9, 0.4, 3.4, 1.2],
-      [-0.4, 0.2, 3.8, 0.9],
-    ];
-    for (const [cx, cy, cz, sc] of coralPositions) {
-      const spire = new THREE.Mesh(new THREE.ConeGeometry(0.45 * sc, 1.9 * sc, 5), coralMat);
-      spire.position.set(cx, cy, cz);
-      spire.rotation.z = Math.sin(cx) * 0.22;
-      dreamGroup.add(spire);
-    }
+    const horizon = new THREE.Group();
+    dreamGroup.add(horizon);
+    let shownRegion = 0;
 
     // Dynamic Waypoints Container (rebuilt when Act changes)
     const nodesContainer = new THREE.Group();
@@ -201,10 +179,35 @@ export function ShadowSlave3DCanvas({
       runicAuraRing
     );
     heroGroup.children[4].position.set(-0.08, 0.42, -0.05);
+    const steel = new THREE.MeshStandardMaterial({ color: '#91a4b9', metalness: .48, roughness: .56, flatShading:true });
+    const fabric = new THREE.MeshStandardMaterial({ color: '#303947', roughness: .92, flatShading:true });
+    const hood = new THREE.Mesh(new THREE.IcosahedronGeometry(.235, 1), fabric);
+    hood.position.set(0, 1.08, -.04);
+    hood.scale.set(.98,1.14,1.02);
+    heroHead.scale.set(.73,.83,.72);
+    heroHead.position.set(0,1.06,.105);
+    heroHead.material.color.set('#88786b');
+    const mantle = new THREE.Mesh(new THREE.CylinderGeometry(.13,.35,.32,9), fabric);
+    mantle.position.set(0,.84,-.015);
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(.254,.263,.07,8),steel);
+    belt.position.y=.48;
+    const handGuard = new THREE.Mesh(new THREE.BoxGeometry(.31,.045,.09),steel);
+    handGuard.position.set(.295,.47,.12);
+    heroBlade.material.color.set('#e5debd');
+    heroBlade.castShadow = true;
+    heroGroup.add(hood, mantle, belt, handGuard);
+    for (const side of [-1,1]) {
+      const boot = new THREE.Mesh(new THREE.CapsuleGeometry(.087,.20,2,6),fabric);
+      boot.position.set(side*.13,.13,.06);
+      const pauldron = new THREE.Mesh(new THREE.IcosahedronGeometry(.14),steel);
+      pauldron.scale.set(1,.7,.95);
+      pauldron.position.set(side*.235,.82,.055);
+      heroGroup.add(boot,pauldron);
+    }
     dreamGroup.add(heroGroup);
 
     // Atmospheric Ash / Ember Particle Field across both Dream Realm & Soul Sea
-    const particleCount = 160;
+    const particleCount = 90;
     const particlePositions = new Float32Array(particleCount * 3);
     for (let i = 0; i < particleCount; i++) {
       particlePositions[i * 3] = (Math.random() - 0.5) * 18;
@@ -234,21 +237,20 @@ export function ShadowSlave3DCanvas({
 
     // 3D Nightmare Creature Facing Hero
     const enemyGroup = new THREE.Group();
-    const enemyMat = new THREE.MeshStandardMaterial({
-      color: '#991b1b',
-      emissive: '#450a0a',
-      emissiveIntensity: 0.4,
-      roughness: 0.4,
-      metalness: 0.55,
-    });
-    const enemyCore = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45, 0), enemyMat);
-    enemyCore.position.y = 0.65;
-    const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.58, 5), new THREE.MeshStandardMaterial({ color: '#fda4af' }));
-    hornL.position.set(-0.28, 1.05, 0);
-    hornL.rotation.z = 0.55;
-    const hornR = hornL.clone();
-    hornR.position.x = 0.28;
-    hornR.rotation.z = -0.55;
+    const creature = new THREE.Group();
+    let shownCreature = '';
+    const intentShadow = new THREE.Mesh(new THREE.CircleGeometry(1, 24),
+      new THREE.MeshBasicMaterial({ color: '#b5a2e3', transparent: true, opacity: .48, depthWrite: false }));
+    intentShadow.rotation.x = -Math.PI / 2;
+    intentShadow.position.y = .065;
+    const shadowArms = new THREE.Group();
+    const shadowInk = new THREE.MeshBasicMaterial({ color: '#302339', transparent:true, opacity:.84 });
+    for (const side of [-1,1]) {
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(.065,.55,2,6),shadowInk);
+      arm.rotation.x=Math.PI/2;
+      arm.position.set(side*.19,.074,.44);
+      shadowArms.add(arm);
+    }
     const staggerRing = new THREE.Mesh(
       new THREE.TorusGeometry(0.65, 0.04, 8, 24),
       new THREE.MeshBasicMaterial({ color: '#fde047' })
@@ -256,7 +258,7 @@ export function ShadowSlave3DCanvas({
     staggerRing.rotation.x = Math.PI / 2;
     staggerRing.position.y = 0.15;
     staggerRing.visible = false;
-    enemyGroup.add(enemyCore, hornL, hornR, staggerRing);
+    enemyGroup.add(creature, intentShadow, shadowArms, staggerRing);
     dreamGroup.add(enemyGroup);
 
     // ==========================================
@@ -308,8 +310,8 @@ export function ShadowSlave3DCanvas({
 
     // Orbit + Raycaster Interaction State
     let azimuth = 0.22;
-    let polar = 0.62;
-    let radius = 10.5;
+    let polar = 1.15;
+    let radius = 7.6;
     let isDragging = false;
     let downPos = { x: 0, y: 0 };
     let prevPos = { x: 0, y: 0 };
@@ -317,6 +319,7 @@ export function ShadowSlave3DCanvas({
     const pointer = new THREE.Vector2();
 
     const onPointerDown = (e: PointerEvent) => {
+      if (!stateRef.current.survey && stateRef.current.viewMode !== 'soul_sea') return;
       isDragging = true;
       downPos = { x: e.clientX, y: e.clientY };
       prevPos = { x: e.clientX, y: e.clientY };
@@ -333,7 +336,7 @@ export function ShadowSlave3DCanvas({
       if (!isDragging) return;
       isDragging = false;
       const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
-      if (dist < 7 && stateRef.current.viewMode === 'dream_realm' && stateRef.current.onSelectNode && renderer) {
+      if (dist < 7 && stateRef.current.survey && stateRef.current.viewMode === 'dream_realm' && stateRef.current.onSelectNode && renderer) {
         const rect = renderer.domElement.getBoundingClientRect();
         pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -346,6 +349,7 @@ export function ShadowSlave3DCanvas({
       }
     };
     const onWheel = (e: WheelEvent) => {
+      if (!stateRef.current.survey && stateRef.current.viewMode !== 'soul_sea') return;
       e.preventDefault();
       radius = Math.max(6.2, Math.min(15.5, radius + e.deltaY * 0.008));
     };
@@ -371,16 +375,21 @@ export function ShadowSlave3DCanvas({
     let rafId = 0;
     const clock = new THREE.Clock();
 
+    const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const focalPoint = new THREE.Vector3();
+    const heroTargetPos = new THREE.Vector3();
     const animate = () => {
-      const t = clock.getElapsedTime();
-      const { shadowSlave: ss, viewMode: mode } = stateRef.current;
+      const still = motionPreference.matches;
+      const t = still ? 0 : clock.getElapsedTime();
+      const { shadowSlave: ss, viewMode: mode, survey: map } = stateRef.current;
 
       dreamGroup.visible = mode === 'dream_realm';
       soulGroup.visible = mode === 'soul_sea';
 
       if (mode === 'soul_sea') {
-        scene.background = new THREE.Color('#020308');
-        scene.fog = new THREE.FogExp2('#020308', 0.032);
+        scene.background = null;
+        fog.color.set('#020308');
+        fog.density = .032;
         dirLight.color.set('#a5b4fc');
         dirLight.intensity = 1.1;
         rimLight.color.set(ss.aspect.primaryColor || '#8b5cf6');
@@ -389,6 +398,7 @@ export function ShadowSlave3DCanvas({
         const cKey = `${ss.coreCount}-${ss.aspect.primaryColor}-${Math.floor(ss.soulFragments / 50)}`;
         if (builtCoresKey !== cKey) {
           builtCoresKey = cKey;
+          disposeScene(sunsGroup);
           sunsGroup.clear();
           const count = Math.max(1, Math.min(7, ss.coreCount || 1));
           const satScale = 0.72 + Math.min(0.45, (ss.soulFragments / 1000) * 0.45);
@@ -419,6 +429,7 @@ export function ShadowSlave3DCanvas({
         const sKey = `${ss.spellweaveStrings}-${ss.memories.length}`;
         if (builtStringsKey !== sKey) {
           builtStringsKey = sKey;
+          disposeScene(loomGroup);
           loomGroup.clear();
           const nodeCount = Math.min(14, 5 + (ss.spellweaveStrings || 1) + ss.memories.length);
           const pts: THREE.Vector3[] = [];
@@ -456,16 +467,25 @@ export function ShadowSlave3DCanvas({
         loomGroup.position.y = 1.45 + Math.sin(t * 1.1) * 0.12;
       } else {
         // DREAM REALM SCENE
+        horizon.visible = groundMesh.visible = seaMesh.visible = nodesContainer.visible = map;
+        if (shownRegion !== ss.arcAct) {
+          disposeScene(horizon);
+          horizon.clear();
+          horizon.add(buildLandmark(ss.arcAct));
+          shownRegion = ss.arcAct;
+          groundMat.color.set(['', '#566775', '#372335', '#353841', '#39212b', '#645958'][ss.arcAct]);
+        }
         const pal = getSkyPalette(ss.sunProgress, ss.currentAct.key);
-        scene.background = new THREE.Color(pal.sky);
-        scene.fog = new THREE.FogExp2(pal.fog, ss.sunProgress >= 75 ? 0.055 : 0.032);
+        scene.background = map ? sky.set(ss.sunPhase === 'day' ? ss.currentAct.skyColor : pal.sky) : null;
+        fog.color.set(ss.sunPhase === 'day' ? ss.currentAct.fogColor : pal.fog);
+        fog.density = ss.sunProgress >= 75 ? .055 : .032;
         dirLight.color.set(pal.lightColor);
         dirLight.intensity = pal.lightInt;
         rimLight.color.set(pal.rimColor);
 
         // Animate Rising Black Sea Water Plane based on sunProgress (Night >= 75 submerges low coral y=0)
         const targetSeaY = ss.sunProgress >= 75 ? 0.42 : ss.sunProgress >= 50 ? -0.18 : -0.78;
-        seaMesh.position.y += (targetSeaY - seaMesh.position.y) * 0.06;
+        seaMesh.position.y += (targetSeaY - seaMesh.position.y) * (still ? 1 : .06);
         const sPos = seaGeo.attributes.position;
         for (let i = 0; i < sPos.count; i++) {
           const sx = sPos.getX(i);
@@ -478,6 +498,7 @@ export function ShadowSlave3DCanvas({
         const actKey = `${ss.arcAct}-${ss.currentNode.id}-${ss.clearedNodeIds.length}`;
         if (builtActKey !== actKey) {
           builtActKey = actKey;
+          disposeScene(nodesContainer);
           nodesContainer.clear();
           interactiveNodeMeshes = [];
           const nodes = ss.currentAct.nodes;
@@ -524,9 +545,10 @@ export function ShadowSlave3DCanvas({
               })
             );
             beacon.position.set(nx, ny + 1.55, nz);
-            beacon.userData = { nodeId: n.id };
+            beacon.userData = { nodeId: n.id, baseY: beacon.position.y };
+            if (n.lockedReason) beacon.scale.setScalar(.45);
             nodesContainer.add(beacon);
-            interactiveNodeMeshes.push(beacon);
+            if (!n.lockedReason) interactiveNodeMeshes.push(beacon);
           }
 
           if (pathPts.length >= 2) {
@@ -543,14 +565,15 @@ export function ShadowSlave3DCanvas({
         // Bob interactive waypoint crystals
         interactiveNodeMeshes.forEach((m, i) => {
           m.rotation.y = t * 1.4 + i;
-          m.position.y += Math.sin(t * 2.5 + i) * 0.0025;
+          m.position.y = m.userData.baseY + Math.sin(t * 2.5 + i) * 0.045;
         });
 
         // Position Hero & Active Enemy on Current Node
         const [hx, hy, hz] = ss.currentNode.pos;
-        const heroTargetPos = new THREE.Vector3(hx - 0.42, hy - 0.02, hz + 0.18);
-        heroGroup.position.lerp(heroTargetPos, 0.14);
+        heroTargetPos.set(hx - 0.64, hy - 0.02, hz + 0.18);
+        heroGroup.position.lerp(heroTargetPos, still ? 1 : 0.14);
         heroGroup.rotation.y = Math.PI * 0.28;
+        if (!still) heroGroup.position.x += hitFlashRef.current * .045;
         heroCloakMat.emissive.set(ss.aspect.primaryColor || '#8b5cf6');
         shadowRibbonMat.emissive.set(ss.aspect.primaryColor || '#8b5cf6');
         runicAuraMat.color.set(ss.aspect.primaryColor || '#fde047');
@@ -564,7 +587,11 @@ export function ShadowSlave3DCanvas({
         saintGroup.visible = saintUnlocked || ss.shadowWrap === 'echo';
         saintGroup.position.set(heroGroup.position.x - 0.55, hy - 0.02, heroGroup.position.z - 0.48);
 
-        if (ss.shadowWrap === 'weapon') {
+        if (ss.currentNode.route === 'scout' && ss.activeCombat) {
+          shadowRibbon.position.set(.9, .18, .42);
+          shadowRibbon.scale.set(.85, .3, 1);
+          shadowRibbon.rotation.set(Math.PI/2, 0, t*.6);
+        } else if (ss.shadowWrap === 'weapon') {
           shadowRibbon.scale.setScalar(0.45);
           shadowRibbon.position.set(0.38, 0.85, 0.12);
           shadowRibbon.rotation.set(t * 4.2, t * 2.8, 0.3);
@@ -581,19 +608,36 @@ export function ShadowSlave3DCanvas({
         const hasEnemy = Boolean(ss.activeCombat && ss.activeCombat.hp > 0);
         enemyGroup.visible = hasEnemy;
         if (hasEnemy && ss.activeCombat) {
-          const flashBump = hitFlashRef.current > 0 ? Math.sin(t * 38) * 0.08 : 0;
-          enemyGroup.position.set(hx + 0.58 + flashBump, hy + 0.04, hz - 0.22);
-          enemyGroup.rotation.y = -Math.PI * 0.72 + Math.sin(t * 1.8) * 0.08;
-          const isBoss = ss.activeCombat.isBoss;
-          enemyGroup.scale.setScalar(isBoss ? 1.45 : 1.0);
-          enemyMat.emissive.set(
-            ss.activeCombat.staggered
-              ? '#ca8a04'
-              : ss.activeCombat.intent === 'HEAVY_CRUSH'
-                ? '#dc2626'
-                : '#450a0a'
-          );
-          enemyMat.emissiveIntensity = ss.activeCombat.intent === 'HEAVY_CRUSH' ? 0.7 + Math.sin(t * 9) * 0.35 : 0.45;
+          const combat = ss.activeCombat;
+          if (shownCreature !== combat.enemyKey) {
+            disposeScene(creature);
+            creature.clear();
+            creature.add(creatureRig(combat.enemyKey));
+            shownCreature = combat.enemyKey;
+          }
+          const weight = combat.enemyKey === 'keeper' ? combat.lastIntent : combat.intent;
+          const heavy = weight === 'HEAVY_CRUSH';
+          const pounce = weight === 'SHADOW_POUNCE' || weight === 'ABYSS_LUNGE';
+          const recoil = still ? 0 : hitFlashRef.current * .18;
+          enemyGroup.position.set(hx + .63 + recoil, hy + .04, hz - .22);
+          enemyGroup.rotation.y = -1.06;
+          enemyGroup.scale.setScalar(combat.isBoss ? 1.35 : 1);
+          const breath = Math.sin(t * (pounce ? 1.5 : 2.8));
+          creature.position.y = combat.enemyKey === 'wraith' || combat.enemyKey === 'bat' ? .16 + breath * .1 : 0;
+          creature.rotation.x = heavy ? -.19 + breath * .045 : pounce ? .25 : breath * .035;
+          creature.scale.y = pounce ? .79 : heavy ? 1.12 : 1;
+          creature.rotation.z = combat.staggered ? .22 : recoil * .75;
+          const looming = combat.intent === 'HEAVY_CRUSH';
+          shadowArms.visible = combat.enemyKey === 'keeper';
+          shadowArms.children.forEach((arm,index) => {
+            const side = index ? 1 : -1;
+            arm.rotation.z = side*(looming ? 1.0 : .18);
+            arm.position.x = side*(looming ? .41 : .13);
+            arm.position.z = looming ? .34 : .78;
+          });
+          intentShadow.scale.set(looming ? .76 : .27, looming ? .48 : .95, 1);
+          intentShadow.position.z = looming ? .1 : .48;
+          heroBlade.rotation.z = -.35 - recoil * 6;
           staggerRing.visible = ss.activeCombat.staggered;
           staggerRing.rotation.z = t * 2.6;
         }
@@ -604,11 +648,17 @@ export function ShadowSlave3DCanvas({
       }
 
       // Smooth orbital camera update
-      const camX = radius * Math.sin(polar) * Math.sin(azimuth);
-      const camY = radius * Math.cos(polar) + 1.2;
-      const camZ = radius * Math.sin(polar) * Math.cos(azimuth);
-      camera.position.set(camX, camY, camZ);
-      camera.lookAt(0, mode === 'soul_sea' ? 1.1 : 0.45, 0);
+      const tableau = !map && mode === 'dream_realm';
+      const distance = tableau ? 4.65 : radius;
+      const angle = tableau ? 1.37 : polar;
+      const camX = distance * Math.sin(angle) * Math.sin(azimuth);
+      const camY = distance * Math.cos(angle) + (tableau ? 0 : 1.2);
+      const camZ = distance * Math.sin(angle) * Math.cos(azimuth);
+      const [x,y,z] = ss.currentNode.pos;
+      heroTargetPos.set(mode === 'soul_sea' ? 0 : tableau ? x : x*.78, mode === 'soul_sea' ? 1.1 : y+(tableau ? 1.22 : .55), mode === 'soul_sea' ? 0 : tableau ? z : z*.7);
+      focalPoint.lerp(heroTargetPos, still ? 1 : .13);
+      camera.position.set(camX + focalPoint.x, camY + focalPoint.y, camZ + focalPoint.z);
+      camera.lookAt(focalPoint);
 
       renderer!.render(scene, camera);
       rafId = window.requestAnimationFrame(animate);
@@ -623,16 +673,18 @@ export function ShadowSlave3DCanvas({
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       domEl.removeEventListener('wheel', onWheel);
+      domEl.remove();
+      disposeScene(scene);
       renderer?.dispose();
     };
   }, []);
 
   if (webglUnavailable) {
     return (
-      <div data-tone="dark" className="w-full aspect-[16/10] rounded-2xl bg-slate-950 border border-white/15 flex flex-col items-center justify-center p-4 text-center space-y-2">
+      <div data-tone="dark" style={{ backgroundImage: `linear-gradient(#0006,#0009),url(${art})`, backgroundSize: 'cover', backgroundPosition: 'center' }} className="w-full aspect-[16/10] rounded-2xl bg-slate-950 border border-white/15 flex flex-col items-center justify-center p-4 text-center space-y-2">
         <div className="text-2xl">{shadowSlave.aspect.icon}</div>
         <div className="text-xs font-extrabold text-white">
-          {viewMode === 'soul_sea' ? '3D Soul Sea & Spellweave Loom' : shadowSlave.currentAct.title}
+          {viewMode === 'soul_sea' ? 'Soul Sea & Spellweave Loom' : shadowSlave.currentAct.title}
         </div>
         <div className="text-[11px] text-slate-300">
           Current Node: {shadowSlave.currentNode.name} • Sun: {shadowSlave.sunPhase.toUpperCase()} ({shadowSlave.sunProgress}%)
@@ -642,45 +694,16 @@ export function ShadowSlave3DCanvas({
   }
 
   return (
-    <div data-tone="dark" className="relative w-full aspect-[16/10] rounded-2xl overflow-hidden border border-amber-400/25 bg-black shadow-[0_12px_40px_rgba(0,0,0,0.75)]">
-      <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" aria-label="ThreeJS Nightmare Realm Viewport" />
+    <div data-tone="dark" style={{ backgroundImage: `url(${art})`, backgroundSize: 'cover', backgroundPosition: 'center' }} className="relative w-full aspect-[16/10] rounded-2xl overflow-hidden border border-amber-400/25 bg-black shadow-[0_12px_40px_rgba(0,0,0,0.75)]">
+      <div ref={mountRef} className="w-full h-full " aria-label="ThreeJS Nightmare Realm Viewport" />
 
+      {viewMode === 'dream_realm' && <button className="quest-camera" onClick={() => setSurvey(value => !value)} aria-pressed={survey}>{survey ? 'Return to encounter' : 'Survey map'}</button>}
       {/* Subtle Vignette Frame */}
       <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_50px_rgba(0,0,0,0.72)]" />
 
-      {/* Top Left Overlay Pill */}
-      <div className="pointer-events-none absolute top-2.5 left-2.5 px-2.5 py-1 rounded-xl bg-black/75 border border-white/15 text-[10px] font-extrabold text-white backdrop-blur-md shadow-lg flex items-center gap-1.5">
-        <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ backgroundColor: shadowSlave.aspect.primaryColor }} />
-        <span>
-          {viewMode === 'soul_sea'
-            ? `Soul Sea • ${shadowSlave.coreCount} Core${shadowSlave.coreCount > 1 ? 's' : ''} (${shadowSlave.coreClass.name}) • ${shadowSlave.slainShades.count} Silent Shades`
-            : `${shadowSlave.currentNode.name} (${shadowSlave.currentNode.altitude === 'high' ? 'High Statue ⛰️' : 'Low Coral 🪸'})`}
-        </span>
-      </div>
-
-      {/* Top Right Sea / Sun Phase Indicator */}
-      <div className="pointer-events-none absolute top-2.5 right-2.5 px-2.5 py-1 rounded-xl bg-black/75 border border-white/15 text-[10px] font-extrabold backdrop-blur-md shadow-lg">
-        {viewMode === 'soul_sea' ? (
-          <span className="text-amber-300">🧵 {shadowSlave.spellweaveStrings} Golden Strings</span>
-        ) : shadowSlave.sunPhase === 'night' ? (
-          <span className="text-rose-400 animate-pulse">🌑 BLACK SEA FLOODED ({shadowSlave.sunProgress}%)</span>
-        ) : shadowSlave.sunPhase === 'dusk' ? (
-          <span className="text-amber-300 animate-pulse">🌅 DUSK TIDE RISING ({shadowSlave.sunProgress}%)</span>
-        ) : (
-          <span className="text-sky-300">☀️ DAYLIGHT ({shadowSlave.sunProgress}%)</span>
-        )}
-      </div>
-
-      {/* Bottom Hint */}
-      <div className="pointer-events-none absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-[9px] font-bold text-slate-300/90">
-        <span className="px-2 py-0.5 rounded-lg bg-black/70 border border-white/10 backdrop-blur-sm">
-          3D WebGL • Drag Orbit / Scroll Zoom
-        </span>
-        {viewMode === 'dream_realm' && (
-          <span className="px-2 py-0.5 rounded-lg bg-black/70 border border-white/10 backdrop-blur-sm">
-            Click Glowing 3D Crystal Nodes to Advance
-          </span>
-        )}
+      <div className="pointer-events-none absolute bottom-2 left-3 right-3 flex justify-between gap-2 text-[10px] font-semibold text-white">
+        <span className="rounded bg-black/75 px-2 py-1">{viewMode === 'soul_sea' ? 'Soul Sea' : shadowSlave.currentNode.name}</span>
+        <span className="rounded bg-black/75 px-2 py-1">{viewMode === 'soul_sea' ? shadowSlave.coreClass.name : shadowSlave.sunPhase === 'night' ? 'Flood tide' : shadowSlave.sunPhase === 'dusk' ? 'Rising tide' : 'Daylight'}</span>
       </div>
     </div>
   );

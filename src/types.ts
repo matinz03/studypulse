@@ -752,21 +752,24 @@ export interface ShadowSlaveFlaw {
 }
 
 export interface ShadowSlaveNode {
+  peaceful?: boolean;
+  route?: 'scout' | 'escort';
+  lockedReason?: string | null;
   id: string;
   name: string;
   altitude: 'low' | 'high';
   pos: [number, number, number];
   desc: string;
-  enemyKey: string;
-  enemyName: string;
-  enemyRank: string;
-  enemyClass: string;
-  hp: number;
-  atk: number;
-  intent: string;
+  enemyKey?: string;
+  enemyName?: string;
+  enemyRank?: string;
+  enemyClass?: string;
+  hp?: number;
+  atk?: number;
+  intent?: string;
   fragments: number;
-  shards: number;
-  isBoss: boolean;
+  shards?: number;
+  isBoss?: boolean;
 }
 
 export interface ShadowSlaveAct {
@@ -781,6 +784,8 @@ export interface ShadowSlaveAct {
 }
 
 export interface ShadowSlaveCombat {
+  lastIntent?: string;
+  wardSpent?: boolean;
   nodeId: string;
   enemyKey: string;
   name: string;
@@ -838,6 +843,8 @@ export type ShadowActionPayload =
   | { type: 'select_act'; act: number }
   | { type: 'move_node'; nodeId: string }
   | { type: 'combat_move'; move: 'slash' | 'deflect' | 'aspect_art' }
+  | { type: 'replay_guardian' }
+  | { type: 'choose_bell_route'; route: 'scout' | 'escort' }
   | { type: 'camp_statue' }
   | { type: 'weave_memory'; memoryId: string }
   | { type: 'awaken_echo'; echoId: string }
@@ -858,6 +865,7 @@ export interface ShadowSlaveState {
   maxSoulEssence: number;
   heroHp: number;
   heroMaxHp: number;
+  bellRoute?: 'scout' | 'escort' | null;
   arcAct: number;
   maxArcAct: number;
   currentAct: ShadowSlaveAct;

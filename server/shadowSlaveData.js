@@ -1008,6 +1008,36 @@ export const SS_ARC1_ACTS = [
       },
     ],
   },
+  {
+    act: 5, key: 'ash_belfry', title: 'Act V: The Bell Beneath the Ash',
+    subtitle: 'Beyond the gateway, three survivors wait on the ash road. Only two cast shadows.',
+    skyColor: '#443848', fogColor: '#685951', accentColor: '#f0c283',
+    nodes: [
+      {
+        id: 'ash_road', name: 'Road of Three Footprints', altitude: 'high', pos: [-3.6, 0.8, 1.4],
+        desc: 'The Spire falls silent behind you. A bell rings under the road. Three travellers lift their heads. In the ash at their feet, two shadows turn toward the sound.',
+        peaceful: true, fragments: 0,
+      },
+      {
+        id: 'hollow_steps', name: 'The Hollow Steps', route: 'scout', altitude: 'high', pos: [-0.8, 0.5, -1.6],
+        desc: 'Your shadow slips under the third traveller. There are brass steps inside its coat. At the bottom a hound sleeps with the missing shadow between its teeth.',
+        enemyKey: 'wraith', enemyName: 'Hound of the Hollow Steps', enemyRank: 'Awakened', enemyClass: 'Demon',
+        hp: 300, atk: 32, intent: 'SHADOW_POUNCE', fragments: 10, shards: 48, isBoss: false,
+      },
+      {
+        id: 'lamp_house', name: 'The Last Lamp House', route: 'escort', altitude: 'high', pos: [0.2, 0.7, 2.2],
+        desc: 'You bring all three inside. By lamplight the third coat folds flat. Its brass tongue crawls toward the sleeping children. The lamplighter holds the door for you.',
+        enemyKey: 'mimic', enemyName: 'Brass Tongue', enemyRank: 'Awakened', enemyClass: 'Demon',
+        hp: 340, atk: 29, intent: 'PINCER_SNAP', fragments: 10, shards: 48, isBoss: false,
+      },
+      {
+        id: 'buried_bell', name: 'The Inverted Belfry', altitude: 'high', pos: [3.8, 1.2, -0.6],
+        desc: 'A keeper hangs by its feet inside the bell. Its hands repeat the last blow. On the wall its shadow is already making the next.',
+        enemyKey: 'keeper', enemyName: 'The Bell Keeper', enemyRank: 'Ascended', enemyClass: 'Terror',
+        hp: 650, atk: 53, intent: 'HEAVY_CRUSH', fragments: 30, shards: 155, isBoss: true,
+      },
+    ],
+  },
 ];
 
 export const SS_MEMORIES = [

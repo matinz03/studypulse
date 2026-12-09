@@ -29,7 +29,7 @@ import {
   ShopState,
   User,
 } from '../types';
-import { ShadowSlave3DCanvas } from '../game/ShadowSlave3DCanvas';
+import { QuestEncounter } from './QuestEncounter';
 import { StorePanel } from './StorePanel';
 import { soundEngine } from '../utils/soundEngine';
 
@@ -202,7 +202,7 @@ export function QuestView({
             <div className="flex items-center gap-1.5 flex-wrap">
               <h2 className="studio-world-title">
                 <span aria-hidden="true">{ss?.aspect.icon || '🌑'}</span>
-                <span>Shadow Slave: The Forgotten Shore</span>
+                <span>Shadow Slave</span>
               </h2>
               {overdriveActive && (
                 <span className="px-2 py-0.5 rounded-full bg-sky-500/25 border border-sky-400/60 text-sky-200 text-[10px] font-extrabold flex items-center gap-1 animate-pulse">
@@ -212,7 +212,7 @@ export function QuestView({
               )}
             </div>
             {ss && (
-              <div className="text-xs font-extrabold text-white mt-0.5 flex flex-wrap items-center gap-1.5">
+              <div className="hidden sm:flex text-xs font-extrabold text-white mt-0.5 flex-wrap items-center gap-1.5">
                 <span style={{ color: readableThemeColor(ss.aspect.primaryColor) }}>[{ss.aspect.name}]</span>
                 <span className="text-slate-400">•</span>
                 <span>{ss.rank} {ss.coreClass.name} ({ss.coreCount} Core{ss.coreCount > 1 ? 's' : ''})</span>
@@ -254,15 +254,50 @@ export function QuestView({
             >
               {sfxMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
             </button>
-            <button
-              type="button"
-              onClick={onGoToFocus}
-              className="focus-action-secondary"
-            >
-              Study for essence
-            </button>
+
           </div>
         </div>
+
+        {/* Nightmare Spell Whisper & Error Feedback */}
+        {actionError && (
+          <div className="p-2 rounded-xl bg-rose-500/20 border border-rose-400/60 text-[11px] font-bold text-rose-200 flex items-center justify-between gap-2">
+            <span>{actionError}</span>
+            <button type="button" onClick={() => setActionError(null)} className="px-1.5 py-0.5 rounded sp-badge text-[9px] cursor-pointer">
+              Dismiss
+            </button>
+          </div>
+        )}
+        {ss && onIdleConfig && <QuestEncounter ss={ss} events={eventSeq} mode={view3dMode} busy={busy}
+          act={shadowAction => { void runAction(() => onIdleConfig({shadowAction})); }} />}
+        {ss?.lastWhisper && (
+          <div role="status" className="px-3 py-1.5 rounded-xl sp-inset border border-white/10 text-[11px] italic text-slate-200">
+            {ss.lastWhisper}
+          </div>
+        )}
+
+        {/* Progressive Arc 1 Acts Navigation Bar */}
+        {ss && onIdleConfig && (
+          <div className="flex flex-wrap items-center justify-between gap-1.5 p-2 rounded-2xl sp-inset">
+            <div className="text-[10px] font-extrabold text-white px-1 truncate">
+              {ss.currentAct.title}
+            </div>
+            <div className="flex items-center gap-1 flex-wrap">
+              {ss.allActs.map((a) => (
+                <button
+                  key={a.act}
+                  type="button"
+                  disabled={busy || !a.unlocked || a.act === ss.arcAct}
+                  onClick={() => runAction(() => onIdleConfig({ shadowAction: { type: 'select_act', act: a.act } }))}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer transition disabled:opacity-40 ${
+                    ss.arcAct === a.act ? 'sp-btn-primary text-white' : 'sp-badge text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {a.unlocked ? `Act ${a.act}` : `🔒 Act ${a.act}`}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* 4-Metric Soul Saturation Telemetry Strip */}
         {ss && (
@@ -302,202 +337,13 @@ export function QuestView({
           </div>
         )}
 
-        {/* Progressive Arc 1 Acts Navigation Bar */}
-        {ss && onIdleConfig && (
-          <div className="flex flex-wrap items-center justify-between gap-1.5 p-2 rounded-2xl sp-inset">
-            <div className="text-[10px] font-extrabold text-white px-1 truncate">
-              {ss.currentAct.title}
-            </div>
-            <div className="flex items-center gap-1 flex-wrap">
-              {ss.allActs.map((a) => (
-                <button
-                  key={a.act}
-                  type="button"
-                  disabled={busy || !a.unlocked}
-                  onClick={() => runAction(() => onIdleConfig({ shadowAction: { type: 'select_act', act: a.act } }))}
-                  className={`px-2 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer transition disabled:opacity-40 ${
-                    ss.arcAct === a.act ? 'sp-btn-primary text-white' : 'sp-badge text-slate-300 hover:text-white'
-                  }`}
-                >
-                  {a.unlocked ? `Act ${a.act}` : `🔒 Act ${a.act}`}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Nightmare Spell Whisper & Error Feedback */}
-        {actionError && (
-          <div className="p-2 rounded-xl bg-rose-500/20 border border-rose-400/60 text-[11px] font-bold text-rose-200 flex items-center justify-between gap-2">
-            <span>{actionError}</span>
-            <button type="button" onClick={() => setActionError(null)} className="px-1.5 py-0.5 rounded sp-badge text-[9px] cursor-pointer">
-              Dismiss
+            <button
+              type="button"
+              onClick={onGoToFocus}
+              className="focus-action-secondary"
+            >
+              Study for essence
             </button>
-          </div>
-        )}
-        {ss?.lastWhisper && (
-          <div className="px-3 py-1.5 rounded-xl sp-inset border border-white/10 text-[11px] italic text-slate-200">
-            {ss.lastWhisper}
-          </div>
-        )}
-
-        {/* Interactive Non-Pixel Three.js 3D WebGL Engine */}
-        {ss && (
-          <ShadowSlave3DCanvas
-            shadowSlave={ss}
-            viewMode={view3dMode}
-            eventSeq={eventSeq}
-            onSelectNode={(nodeId) => {
-              if (onIdleConfig) {
-                runAction(() => onIdleConfig({ shadowAction: { type: 'move_node', nodeId } }));
-              }
-            }}
-          />
-        )}
-
-        {/* Real-Time Shadow Ribbon Wrapping & Tactical 3D Combat Controls */}
-        {ss && onIdleConfig && (
-          <div className="p-3 rounded-2xl sp-inset space-y-2.5">
-            {/* Active Creature HUD + Intent */}
-            {ss.activeCombat && (
-              <div className="p-2.5 rounded-xl sp-inset border border-white/10 space-y-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <div className="text-xs font-extrabold text-white">
-                    {ss.activeCombat.isBoss ? '👑 ' : '⚔️ '}
-                    {ss.activeCombat.name}
-                    <span className="ml-1.5 text-[10px] font-bold text-slate-400">
-                      ({ss.activeCombat.rank} {ss.activeCombat.enemyClass})
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    {ss.activeCombat.staggered ? (
-                      <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-extrabold animate-pulse">
-                        💥 STAGGERED (2.1× DMG!)
-                      </span>
-                    ) : (
-                      <span className="px-2 py-0.5 rounded bg-rose-500/25 border border-rose-400/50 text-rose-200 text-[10px] font-extrabold">
-                        Intent: {ss.activeCombat.intent} ({ss.activeCombat.atk} ATK)
-                      </span>
-                    )}
-                    <span className="font-mono-num text-[11px] font-extrabold text-white">
-                      {ss.activeCombat.hp}/{ss.activeCombat.maxHp}
-                    </span>
-                  </div>
-                </div>
-                <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all bg-gradient-to-r from-rose-500 to-amber-400"
-                    style={{ width: `${Math.max(0, Math.min(100, (ss.activeCombat.hp / Math.max(1, ss.activeCombat.maxHp)) * 100))}%` }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Shadow Wrapping Selector */}
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-300">
-                🌑 Shadow Wrap Control:
-              </span>
-              <div className="grid grid-cols-3 gap-1.5 flex-1 max-w-md">
-                {(
-                  [
-                    { target: 'weapon', label: '🗡️ Weapon' },
-                    { target: 'body', label: '🛡️ Body' },
-                    { target: 'echo', label: '🗿 Echo' },
-                  ] as const
-                ).map((w) => (
-                  <button
-                    key={w.target}
-                    type="button"
-                    disabled={busy}
-                    onClick={() =>
-                      runAction(() => onIdleConfig({ shadowAction: { type: 'wrap_shadow', target: w.target } }))
-                    }
-                    className={`py-1.5 px-2 rounded-xl text-[10px] font-extrabold whitespace-nowrap cursor-pointer transition ${
-                      ss.shadowWrap === w.target ? 'sp-btn-primary' : 'sp-badge text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    {w.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* 4 Tactical Combat & Survival Buttons */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => runAction(() => onIdleConfig({ shadowAction: { type: 'combat_move', move: 'slash' } }))}
-                className="py-2 px-2.5 rounded-xl bg-rose-600/85 hover:bg-rose-500 text-white text-[11px] font-extrabold whitespace-nowrap cursor-pointer"
-              >
-                ⚔️ Slash (6⚡)
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => runAction(() => onIdleConfig({ shadowAction: { type: 'combat_move', move: 'deflect' } }))}
-                className="py-2 px-2.5 rounded-xl bg-sky-600/85 hover:bg-sky-500 text-white text-[11px] font-extrabold whitespace-nowrap cursor-pointer"
-              >
-                🛡️ Deflect (+12⚡)
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  runAction(() => onIdleConfig({ shadowAction: { type: 'combat_move', move: 'aspect_art' } }))
-                }
-                className="py-2 px-2.5 rounded-xl sp-btn-primary text-[11px] font-extrabold whitespace-nowrap cursor-pointer"
-                title={ss.aspect.abilityDesc}
-              >
-                {ss.aspect.icon} Art (18⚡)
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => runAction(() => onIdleConfig({ shadowAction: { type: 'camp_statue' } }))}
-                className="py-2 px-2.5 rounded-xl bg-emerald-600/85 hover:bg-emerald-500 text-white text-[11px] font-extrabold whitespace-nowrap cursor-pointer"
-              >
-                🏕️ Camp Rest
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* 3D Waypoint Nodes List for Current Act */}
-        {ss && onIdleConfig && (
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
-            {ss.currentAct.nodes.map((node) => {
-              const active = node.id === ss.currentNode.id;
-              const cleared = ss.clearedNodeIds.includes(node.id);
-              const floodedRisk = ss.sunProgress >= 75 && node.altitude === 'low';
-              return (
-                <button
-                  key={node.id}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => runAction(() => onIdleConfig({ shadowAction: { type: 'move_node', nodeId: node.id } }))}
-                  className={`p-2 rounded-xl border text-left space-y-0.5 cursor-pointer transition ${
-                    active
-                      ? 'sp-tab-active border-sky-400'
-                      : floodedRisk
-                        ? 'bg-rose-950/40 border-rose-500/45 text-rose-200'
-                        : 'sp-inset border-white/15 hover:border-white/40'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1 text-[9px] font-extrabold uppercase">
-                    <span className={node.altitude === 'high' ? 'text-sky-300' : 'text-amber-300'}>
-                      {node.altitude === 'high' ? '⛰️ High' : '🪸 Low'}
-                    </span>
-                    <span>{node.isBoss ? '👑 BOSS' : cleared ? '✓' : `+${node.fragments}✦`}</span>
-                  </div>
-                  <div className="text-[10px] font-extrabold text-white truncate">{node.name}</div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
         {/* Cockpit Quick Action Strip: Citadel Tribute + Nightmare Study Quiz */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
           {onIdleClaimAfk && (
@@ -658,7 +504,7 @@ export function QuestView({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
-                  ⚔️ Arc I: The Forgotten Shore & Crimson Spire
+                  Expedition chronicle
                 </h3>
                 <p className="text-[11px] text-slate-400 mt-0.5">
                   Conquer each Act&apos;s Boss Statue to advance into deeper regions of the Dream Realm.
@@ -676,7 +522,7 @@ export function QuestView({
                   <button
                     key={act.act}
                     type="button"
-                    disabled={busy || !act.unlocked || !onIdleConfig}
+                    disabled={busy || !act.unlocked || isCurrent || !onIdleConfig}
                     onClick={() => onIdleConfig && runAction(() => onIdleConfig({ shadowAction: { type: 'select_act', act: act.act } }))}
                     className={`text-left p-3 rounded-2xl border transition cursor-pointer disabled:opacity-45 ${
                       isCurrent ? 'sp-tab-active border-amber-400/55' : 'sp-inset border-white/10 hover:border-white/30'

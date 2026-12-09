@@ -1,0 +1,50 @@
+.quest-encounter { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(260px,1fr); align-items:stretch; border:1px solid var(--studio-border); border-radius:16px; overflow:hidden; background:var(--studio-surface); color:var(--sp-fg); }
+.quest-stage { background:#171a24; min-width:0; display:grid; }
+.quest-stage > div { height:100%; min-height:245px; aspect-ratio:auto; border:0; border-radius:0; box-shadow:none; }
+.quest-command { padding:clamp(12px,1.8vw,22px); align-self:center; min-width:0; }
+.quest-eyebrow,.quest-vitals,.quest-resources,.quest-loadout,.quest-route h4,.quest-continue { display:flex; align-items:center; gap:8px; }
+.quest-eyebrow,.quest-route h4,.quest-loadout h4 { font-size:11px; font-weight:700; letter-spacing:.075em; text-transform:uppercase; }
+.quest-command h3 { font:400 clamp(24px,2.4vw,36px)/1.07 var(--studio-display); margin:7px 0 10px; text-wrap:balance; }
+.quest-vitals,.quest-resources,.quest-tell,.quest-loadout p,.quest-story { font-size:13px; line-height:1.45; }
+.quest-vitals { justify-content:space-between; }
+.quest-command progress { display:block; appearance:none; width:100%; height:5px; background:var(--studio-border); margin:5px 0 9px; border:0; border-radius:12px; overflow:hidden; }
+.quest-command progress::-webkit-progress-bar { background:var(--studio-border); }
+.quest-command progress::-webkit-progress-value { background:var(--studio-accent); transition:width .25s ease; }
+.quest-command progress::-moz-progress-bar {background:var(--studio-accent);}
+.quest-tell,.quest-story { margin:6px 0 12px; }
+.quest-tell strong {display:block;}
+.quest-strikes,.quest-choices,.quest-waypoints {display:grid;gap:6px;}
+.quest-strikes {grid-template-columns:repeat(3,minmax(0,1fr));}
+.quest-encounter button {cursor:pointer; color:inherit; border:1px solid var(--studio-border); background:var(--studio-raised); border-radius:8px; font-weight:650;}
+.quest-encounter button:hover:enabled { background:var(--studio-hover); border-color:currentColor; }
+.quest-encounter button:focus-visible {outline:2px solid currentColor;outline-offset:-3px;}
+.quest-strikes button,.quest-choices button {display:flex;align-items:center;justify-content:center;gap:5px;padding:8px 4px;min-height:44px;font-size:13px;line-height:1.15;}
+.quest-strikes button:first-child,.quest-encounter .quest-continue {background:var(--studio-accent);color:var(--studio-on-accent);}
+.quest-strikes button:first-child:hover:enabled,.quest-encounter .quest-continue:hover:enabled {background:var(--studio-accent);}
+.quest-strikes small,.quest-waypoints small,.quest-choices small {display:block;font-size:10px;font-weight:500;line-height:1.35;}
+.quest-resources { flex-wrap:wrap;justify-content:space-between;margin-top:10px;font-size:12px; }
+.quest-resources button,.quest-continue {display:inline-flex;align-items:center;gap:4px;padding:6px 9px;}
+.quest-loadout,.quest-route {grid-column:1/-1;border-top:1px solid var(--studio-border);padding:10px 14px;}
+.quest-loadout {flex-wrap:wrap;gap:8px 12px;}
+.quest-loadout button {padding:5px 9px;text-transform:capitalize;margin-right:3px;font-size:12px;}
+.quest-loadout button[aria-pressed=true],.quest-waypoints button[aria-current] {border-color:var(--studio-accent);box-shadow:inset 0 0 0 1px var(--studio-accent);}
+.quest-loadout p {font-size:12px;}
+.quest-waypoints {margin-top:7px;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));}
+.quest-waypoints button {padding:7px 9px;text-align:left;font-size:12px;line-height:1.25;}
+.quest-encounter button:disabled:not([aria-current]) {opacity:.63;cursor:default;}
+.quest-choices button {display:grid;grid-template-columns:18px 1fr;text-align:left;justify-content:start;padding:9px;column-gap:9px;}
+.quest-choices small {grid-column:2;font-size:12px;}
+.quest-choices svg {width:17px;}
+@media(max-width:850px) {
+  .quest-encounter {grid-template-columns:minmax(0,1fr);}
+  .quest-stage > div {height:clamp(135px,23svh,200px);min-height:0;}
+  .quest-command h3 {margin:4px 0 6px;}
+}
+@media(max-width:380px) {.quest-strikes button {flex-direction:column;}.quest-command {padding:10px;}}
+@media(prefers-reduced-motion:reduce) {.quest-command progress::-webkit-progress-value {transition:none;}}
+
+
+.quest-stage .quest-camera {position:absolute;z-index:1;right:9px;top:9px;padding:6px 10px;color:white;background:#13151dda;border:1px solid #ffffff70;font-size:11px;}
+.quest-stage .quest-camera:hover:enabled {background:#151823;}
+
+.quest-rematch {padding:6px 9px;margin:0 6px 6px 0;font-size:12px;}
