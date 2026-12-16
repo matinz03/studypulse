@@ -27,7 +27,6 @@ import { subjectSubcategories } from './components/SubcategoryInput';
 import { ThemeSelectorModal } from './components/ThemeSelectorModal';
 
 const EclipseView = lazy(() => import('./components/EclipseView').then((m) => ({ default: m.EclipseView })));
-const QuestView = lazy(() => import('./components/QuestView').then((m) => ({ default: m.QuestView })));
 const RoomsView = lazy(() => import('./components/RoomsView').then((m) => ({ default: m.RoomsView })));
 const CompeteView = lazy(() => import('./components/CompeteView').then((m) => ({ default: m.CompeteView })));
 const FeedView = lazy(() => import('./components/FeedView').then((m) => ({ default: m.FeedView })));
@@ -57,11 +56,8 @@ import {
   FeedItem,
   FloatingEmoji,
   GameActionResponse,
-  IdleAutomationConfig,
-  IdleGambitsConfig,
   SessionEditPayload,
   SessionGameRewards,
-  ShadowActionPayload,
   ShopBuyResponse,
   StudyTask,
   Subject,
@@ -191,7 +187,6 @@ export function App() {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
   const [data, setData] = useState<BootstrapData | null>(null);
   const [loading, setLoading] = useState(Boolean(token));
-  const [questChronicle, setQuestChronicle] = useState(false);
   const [tab, setTab] = useState<TabKey>('focus');
   const [themeId, setThemeId] = useState<ThemeId>(() => {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
@@ -1314,14 +1309,13 @@ export function App() {
     }
   }
 
-  async function callGameApi(url: string, body?: Record<string, unknown>, inlineFeedback = false): Promise<GameActionResponse> {
+  async function callGameApi(url: string, body?: Record<string, unknown>): Promise<GameActionResponse> {
     try {
       const res: GameActionResponse = await apiFetch(url, {
         method: 'POST',
         body: body ? JSON.stringify(body) : undefined,
       });
       applyServerStatePatch(res);
-      if (inlineFeedback) return res;
       if (res.greatSuccess) {
         pushToast('🍀 Lucky Great Success (+2 Forge Levels)!');
       } else if (res.message) {
@@ -1331,50 +1325,13 @@ export function App() {
       }
       return res;
     } catch (err) {
-      if (inlineFeedback) throw err;
       const msg = err instanceof Error ? err.message : 'Action failed';
       pushToast(msg);
       return { game: data!.game, user: data!.user };
     }
   }
 
-  const handleIdleTick = (payload?: {
-    wavesCleared?: number;
-    timerRunning?: boolean;
-    triggerUltimate?: boolean;
-    outcome?: 'clear' | 'wipe';
-  }) => callGameApi('/api/game/idle/tick', payload || {});
-  const handleIdleClaimAfk = () => callGameApi('/api/game/idle/claim-afk');
-  const handleIdleConfig = (payload: {
-    gambits?: Partial<IdleGambitsConfig>;
-    automation?: Partial<IdleAutomationConfig>;
-    swapHeroRow?: string;
-    stage?: number;
-    challengeBoss?: boolean;
-    placeCard?: { cardId?: string; cardKey?: string; x?: number; y?: number };
-    mergeHand?: boolean;
-    pickRelic?: string;
-    extractLoop?: boolean;
-    toggleAutoArchitect?: boolean;
-    shadowAction?: ShadowActionPayload;
-  }) => callGameApi('/api/game/idle/config', payload, Boolean(payload.shadowAction));
-  const handleIdleUpgradeProf = (professionId: string) =>
-    callGameApi('/api/game/idle/upgrade-profession', { professionId });
-  const handleIdleAscend = () => callGameApi('/api/game/idle/ascend');
-  const handleIdleUpgradeRelic = (relicId: string) => callGameApi('/api/game/idle/upgrade-relic', { relicId });
-  const handleIdleForgeMythic = (milestoneId: string) => callGameApi('/api/game/idle/forge-mythic', { milestoneId });
   const handleGameEquip = (itemId: number) => callGameApi('/api/game/equip', { itemId });
-  const handleGameUpgradeItem = (itemId: number) => callGameApi('/api/game/upgrade-item', { itemId });
-  const handleGameSalvage = (payload: { itemId?: number; maxRarity?: string }) =>
-    callGameApi('/api/game/salvage', payload);
-  const handleGameUpgradeStat = (stat: 'atk' | 'vit' | 'luck' | 'crit') =>
-    callGameApi('/api/game/upgrade-stat', { stat });
-  const handleSelectSpecialization = (specKey: string) => callGameApi('/api/game/specialization', { specKey });
-  const handleStudyCast = async (payload: { cardId: number; selectedIndex?: number; grade?: number }) => {
-    const res = await callGameApi('/api/game/study-cast', payload);
-    await refreshBootstrap();
-    return res;
-  };
 
   async function handleSyncUniversitySubjects() {
     await apiFetch('/api/university/sync-subjects', { method: 'POST' });
@@ -1967,34 +1924,7 @@ export function App() {
 
                 {tab === 'quest' && (
                   <Suspense fallback={<TabSkeleton />}>
-                    {questChronicle ? <>
-                      <button type="button" className="focus-action-secondary mb-3" onClick={() => setQuestChronicle(false)}>
-                        Back to Eclipse
-                      </button>
-                      <QuestView
-                        user={user}
-                        game={data.game}
-                        shop={data.shop}
-                        isStudying={isRunning && mode !== 'break'}
-                        onIdleTick={handleIdleTick}
-                        onIdleClaimAfk={handleIdleClaimAfk}
-                        onIdleConfig={handleIdleConfig}
-                        onIdleUpgradeProf={handleIdleUpgradeProf}
-                        onIdleAscend={handleIdleAscend}
-                        onIdleUpgradeRelic={handleIdleUpgradeRelic}
-                        onIdleForgeMythic={handleIdleForgeMythic}
-                        onEquipItem={handleGameEquip}
-                        onUpgradeItem={handleGameUpgradeItem}
-                        onSalvageItem={handleGameSalvage}
-                        onUpgradeStat={handleGameUpgradeStat}
-                        onSelectSpecialization={handleSelectSpecialization}
-                        onStudyCast={handleStudyCast}
-                        flashcards={data.university?.flashcards}
-                        onBuyShopItem={handleBuyShopItem}
-                        onRerollDailyShop={handleRerollDailyShop}
-                        onGoToFocus={() => setTab('focus')}
-                      />
-                    </> : <EclipseView apiFetch={apiFetch} onStudy={() => setTab('focus')} onChronicle={() => setQuestChronicle(true)} />}
+                    <EclipseView apiFetch={apiFetch} onStudy={() => setTab('focus')} />
                   </Suspense>
                 )}
 
@@ -2157,7 +2087,7 @@ export function App() {
                   <Swords size={19} aria-hidden="true" />
                   <h2>Quest</h2>
                   <p>The Nightmare Realm</p>
-                  <button type="button" onClick={() => { setQuestChronicle(false); setTab('quest'); }}>
+                  <button type="button" onClick={() => setTab('quest')}>
                     Enter quest <ArrowRight size={15} aria-hidden="true" />
                   </button>
                 </section>

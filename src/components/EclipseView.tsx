@@ -60,7 +60,6 @@ interface EclipseState {
 interface Props {
   apiFetch: (url: string, init?: RequestInit) => Promise<{ state: EclipseState; conflict?: boolean }>;
   onStudy: () => void;
-  onChronicle: () => void;
 }
 
 const citadel: Waypoint[] = [
@@ -88,7 +87,7 @@ const outerIslands: Waypoint[] = [
   { id: 'lens', name: 'Tideglass vault', x: 86, y: 35 },
 ];
 
-export function EclipseView({ apiFetch, onStudy, onChronicle }: Props) {
+export function EclipseView({ apiFetch, onStudy }: Props) {
   const [state, setState] = useState<EclipseState>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -154,7 +153,6 @@ export function EclipseView({ apiFetch, onStudy, onChronicle }: Props) {
       setError('');
       void apiFetch('/api/eclipse').then(result => accept(result.state)).catch((reason: Error) => setError(reason.message));
     }}>Try again</button>}
-    <button className="eclipse-text" onClick={onChronicle}>Open the Forgotten Shore</button>
   </section>;
 
   const run = state.run;
@@ -325,6 +323,5 @@ export function EclipseView({ apiFetch, onStudy, onChronicle }: Props) {
         </div>
       </section>
     </>}
-    <button className="eclipse-text" onClick={onChronicle}>Open the Forgotten Shore chronicle <ArrowUpRight size={13}/></button>
   </section>;
 }
