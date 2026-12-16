@@ -53,6 +53,7 @@ import {
   upgradeHeroStat,
   upgradeIdleProfession,
 } from './gameEngine.js';
+import { applyEclipseAction, getEclipseState } from './eclipseEngine.js';
 import { buildShopState, purchaseShopItem, rerollDailyShop } from './shopEngine.js';
 import { UNIVERSITY_COURSES, UNIVERSITY_PORTAL_URL } from './universityData.js';
 
@@ -1657,6 +1658,19 @@ app.post('/api/shop/reroll-daily', authMiddleware, (req, res) => {
   }
 });
 
+app.get('/api/eclipse', authMiddleware, (req, res) => {
+  res.json({ state: getEclipseState(req.user.id) });
+});
+
+app.post('/api/eclipse', authMiddleware, (req, res, next) => {
+  try {
+    res.json(applyEclipseAction.immediate(req.user.id, req.body || {}));
+  } catch (error) {
+    if (error instanceof RangeError) return res.status(400).json({ error: error.message });
+    next(error);
+  }
+});
+
 app.get('/api/game/state', authMiddleware, (req, res) => {
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
   res.json({
@@ -1998,7 +2012,15 @@ app.post('/api/university/exams', authMiddleware, (req, res) => {
   res.json({ ok: true, examGoals });
 });
 
-app.post('/api/sessions', authMiddleware, (req, res) => {
+const saveStudySession = db.transaction((req, requestKey) => {
+  if (requestKey) {
+    const saved = db.prepare('SELECT session_id, result_json FROM study_session_requests WHERE user_id = ? AND request_key = ?')
+      .get(req.user.id, requestKey);
+    if (saved) {
+      const session = db.prepare('SELECT * FROM study_sessions WHERE id = ?').get(saved.session_id) || null;
+      return { result: { ...JSON.parse(saved.result_json), session }, repeated: true };
+    }
+  }
   const subjectName = String(req.body?.subjectName || 'Focus Block').trim().slice(0, 40);
   const subjectColor = /^#[0-9a-fA-F]{6}$/.test(req.body?.subjectColor || '') ? req.body.subjectColor : '#10B981';
   const subcategory = normalizeSubcategory(req.body?.subcategory);
@@ -2071,7 +2093,6 @@ app.post('/api/sessions', authMiddleware, (req, res) => {
   if (activeRoomId) {
     raidDamageDealt = mins * 15 + (purityPct >= 95 ? 25 : 0);
     applyRaidDamageToRoom(activeRoomId, req.user, raidDamageDealt);
-    broadcastPresence();
   }
 
   if (taskId) {
@@ -2090,17 +2111,7 @@ app.post('/api/sessions', authMiddleware, (req, res) => {
     strictMode
   );
 
-  broadcast({
-    type: 'session_completed',
-    userId: req.user.id,
-    displayName: req.user.display_name,
-    subjectName,
-    durationSec,
-    xpEarned,
-  });
-
-  res.status(201).json({
-    session,
+  const result = {
     xpEarned,
     coinsEarned,
     wagerOutcome,
@@ -2108,7 +2119,33 @@ app.post('/api/sessions', authMiddleware, (req, res) => {
     newStreak: nextStreak,
     usedFreeze,
     gameRewards,
-  });
+  };
+  if (requestKey) {
+    db.prepare(`
+      INSERT INTO study_session_requests (user_id, request_key, session_id, result_json) VALUES (?, ?, ?, ?)
+    `).run(req.user.id, requestKey, session.id, JSON.stringify(result));
+  }
+  return { result: { ...result, session }, repeated: false, activeRoomId };
+});
+
+app.post('/api/sessions', authMiddleware, (req, res) => {
+  const requestKey = req.get('Idempotency-Key');
+  if (requestKey && !/^[a-zA-Z0-9_-]{16,80}$/.test(requestKey)) {
+    return res.status(400).json({ error: 'Invalid study log request key.' });
+  }
+  const { result, repeated, activeRoomId } = saveStudySession.immediate(req, requestKey);
+  if (!repeated) {
+    if (activeRoomId) broadcastPresence();
+    broadcast({
+      type: 'session_completed',
+      userId: req.user.id,
+      displayName: req.user.display_name,
+      subjectName: result.session.subject_name,
+      durationSec: result.session.duration_sec,
+      xpEarned: result.xpEarned,
+    });
+  }
+  res.status(repeated ? 200 : 201).json(result);
 });
 
 app.patch('/api/sessions/:id', authMiddleware, (req, res) => {
@@ -2204,65 +2241,61 @@ app.delete('/api/sessions/:id', authMiddleware, (req, res) => {
   if (!Number.isInteger(sessionId) || sessionId <= 0) {
     return res.status(400).json({ error: 'Invalid session ID' });
   }
-  const existing = db.prepare('SELECT * FROM study_sessions WHERE id = ?').get(sessionId);
-  if (!existing) return res.status(404).json({ error: 'Study session not found' });
-  if (existing.user_id !== req.user.id) {
-    return res.status(403).json({ error: 'You can only delete your own study logs' });
-  }
-
-  const tx = db.transaction(() => {
+  const deletedSession = db.transaction(() => {
+    const existing = db.prepare('SELECT * FROM study_sessions WHERE id = ? AND user_id = ?').get(sessionId, req.user.id);
+    if (!existing) return null;
+    const now = Date.now();
+    // Undo windows are short. Keep receipts long enough for retries and older clients.
+    db.prepare('DELETE FROM deleted_study_sessions WHERE user_id = ? AND deleted_at < ?').run(req.user.id, now - 86400_000);
+    db.prepare(`
+      INSERT INTO deleted_study_sessions (id, user_id, created_at, deleted_at, snapshot_json) VALUES (?, ?, ?, ?, ?)
+    `).run(existing.id, existing.user_id, existing.created_at, now, JSON.stringify(existing));
     db.prepare('DELETE FROM study_sessions WHERE id = ? AND user_id = ?').run(sessionId, req.user.id);
     if (existing.xp_earned > 0) {
       db.prepare('UPDATE users SET xp = MAX(0, xp - ?) WHERE id = ?').run(existing.xp_earned, req.user.id);
     }
-  });
-  tx();
-
-  res.json({
-    ok: true,
-    deletedId: sessionId,
-    deletedSession: {
-      subjectName: existing.subject_name,
-      subjectColor: existing.subject_color,
-      subcategory: existing.subcategory,
-      mode: existing.mode,
-      durationSec: existing.duration_sec,
-      purityPct: existing.purity_pct,
-      xpEarned: existing.xp_earned,
-      note: existing.note,
-      sharedToFeed: existing.shared_to_feed,
-      createdAt: existing.created_at,
-    },
-  });
+    return {
+      id: existing.id, subjectName: existing.subject_name, subjectColor: existing.subject_color,
+      subcategory: existing.subcategory, mode: existing.mode, durationSec: existing.duration_sec,
+      purityPct: existing.purity_pct, xpEarned: existing.xp_earned, note: existing.note,
+      sharedToFeed: existing.shared_to_feed, createdAt: existing.created_at,
+    };
+  }).immediate();
+  if (!deletedSession) return res.status(404).json({ error: 'Study session not found' });
+  res.json({ ok: true, deletedId: sessionId, deletedSession });
 });
 
 app.post('/api/sessions/restore', authMiddleware, (req, res) => {
-  const s = req.body?.session || req.body || {};
-  const subjectName = String(s.subjectName || 'Focus Block').trim().slice(0, 40);
-  const subjectColor = /^#[0-9a-fA-F]{6}$/.test(s.subjectColor || '') ? s.subjectColor : '#10B981';
-  const subcategory = normalizeSubcategory(s.subcategory);
-  const mode = String(s.mode || 'pomodoro').slice(0, 20);
-  const durationSec = Math.max(5, Math.min(43200, Math.round(Number(s.durationSec || 60))));
-  const purityPct = Math.max(10, Math.min(100, Math.round(Number(s.purityPct ?? 100))));
-  const xpEarned = Math.max(0, Math.round(Number(s.xpEarned || 0)));
-  const note = String(s.note || '').trim().slice(0, 280);
-  const sharedToFeed = s.sharedToFeed === 0 || s.sharedToFeed === false ? 0 : 1;
-  const createdAt = Math.max(1, Math.round(Number(s.createdAt || Date.now())));
-
-  let restoredId = 0;
-  const tx = db.transaction(() => {
+  const submitted = req.body?.session || req.body || {};
+  const userId = req.user.id;
+  const result = db.transaction(() => {
+    const since = Date.now() - 86400_000;
+    const receipt = submitted.id !== undefined
+      ? db.prepare('SELECT * FROM deleted_study_sessions WHERE user_id = ? AND id = ? AND deleted_at >= ?')
+        .get(userId, Number(submitted.id), since)
+      : db.prepare(`
+        SELECT * FROM deleted_study_sessions WHERE user_id = ? AND created_at = ? AND deleted_at >= ?
+        ORDER BY id DESC
+      `).all(userId, Number(submitted.createdAt), since).find(entry => {
+        const original = JSON.parse(entry.snapshot_json);
+        return original.subject_name === submitted.subjectName && original.duration_sec === Number(submitted.durationSec);
+      });
+    if (!receipt) return null;
+    if (receipt.restored_id !== null) return { id: receipt.restored_id, existing: true };
+    const original = JSON.parse(receipt.snapshot_json);
     const info = db.prepare(`
       INSERT INTO study_sessions (user_id, subject_name, subject_color, subcategory, mode, duration_sec, purity_pct, xp_earned, note, shared_to_feed, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(req.user.id, subjectName, subjectColor, subcategory, mode, durationSec, purityPct, xpEarned, note, sharedToFeed, createdAt);
-    restoredId = Number(info.lastInsertRowid);
-    if (xpEarned > 0) {
-      db.prepare('UPDATE users SET xp = xp + ? WHERE id = ?').run(xpEarned, req.user.id);
+      VALUES (@user_id, @subject_name, @subject_color, @subcategory, @mode, @duration_sec, @purity_pct, @xp_earned, @note, @shared_to_feed, @created_at)
+    `).run(original);
+    const id = Number(info.lastInsertRowid);
+    db.prepare('UPDATE deleted_study_sessions SET restored_id = ? WHERE id = ?').run(id, receipt.id);
+    if (original.xp_earned > 0) {
+      db.prepare('UPDATE users SET xp = xp + ? WHERE id = ?').run(original.xp_earned, userId);
     }
-  });
-  tx();
-
-  res.status(201).json({ ok: true, id: restoredId });
+    return { id, existing: false };
+  }).immediate();
+  if (!result) return res.status(404).json({ error: 'This study session is no longer available to restore.' });
+  res.status(result.existing ? 200 : 201).json({ ok: true, id: result.id });
 });
 
 app.post('/api/friends/toggle', authMiddleware, (req, res) => {

@@ -69,6 +69,31 @@ db.exec(`
     created_at INTEGER NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS eclipse_saves (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL,
+    state_json TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS study_session_requests (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    request_key TEXT NOT NULL,
+    session_id INTEGER NOT NULL,
+    result_json TEXT NOT NULL,
+    PRIMARY KEY (user_id, request_key)
+  );
+
+  CREATE TABLE IF NOT EXISTS deleted_study_sessions (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    deleted_at INTEGER NOT NULL,
+    snapshot_json TEXT NOT NULL,
+    restored_id INTEGER
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_deleted_study_session_time ON deleted_study_sessions(user_id, created_at, id);
+
   CREATE TABLE IF NOT EXISTS friendships (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     friend_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
