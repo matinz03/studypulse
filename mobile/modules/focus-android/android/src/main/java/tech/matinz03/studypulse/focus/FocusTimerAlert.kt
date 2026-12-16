@@ -91,6 +91,16 @@ internal class FocusTimerAlert(private val context: Context) {
       val clock = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
       builder.setShowWhen(false).setContentText(if (countdown) "Paused · $clock remaining" else "Paused · $clock elapsed")
     }
-    notifications.notify(id, builder.build())
+    val notification = builder.build()
+    if (timer.status == "running" && Build.VERSION.SDK_INT >= 36 &&
+        !notification.hasPromotableCharacteristics()) {
+      // Early Android 16 builds require the colorized attribute for Live Updates.
+      val compatible = builder.setColorized(true).build()
+      if (compatible.hasPromotableCharacteristics()) {
+        notifications.notify(id, compatible)
+        return
+      }
+    }
+    notifications.notify(id, notification)
   }
 }
