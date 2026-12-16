@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import org.json.JSONObject
 import java.util.Locale
 
@@ -81,7 +82,10 @@ internal class FocusTimerAlert(private val context: Context) {
         .setUsesChronometer(true)
         .setChronometerCountDown(countdown)
       if (countdown && Build.VERSION.SDK_INT >= 26) builder.setTimeoutAfter(remaining)
-      if (Build.VERSION.SDK_INT >= 36) builder.setRequestPromotedOngoing(true)
+      if (Build.VERSION.SDK_INT >= 36) {
+        // The base Android 16 SDK predates the public builder setter.
+        builder.addExtras(Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
+      }
     } else {
       val seconds = if (countdown) timer.remainingSeconds else timer.elapsedSeconds
       val clock = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
