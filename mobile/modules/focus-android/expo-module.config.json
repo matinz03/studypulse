@@ -1,0 +1,10 @@
+{
+  "platforms": [
+    "android"
+  ],
+  "android": {
+    "modules": [
+      "tech.matinz03.studypulse.focus.FocusAndroidModule"
+    ]
+  }
+}

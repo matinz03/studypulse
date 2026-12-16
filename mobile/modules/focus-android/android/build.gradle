@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'tech.matinz03.studypulse.focus'
+version = '1.0.0'
+
+android {
+  namespace 'tech.matinz03.studypulse.focus'
+}
+
+dependencies {
+  implementation 'androidx.webkit:webkit:1.14.0'
+}

@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "StudyPulse",
+    "slug": "studypulse",
+    "version": "1.0.0",
+    "platforms": [
+      "android"
+    ],
+    "scheme": "studypulse",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/studypulse.png",
+    "android": {
+      "package": "tech.matinz03.studypulse",
+      "versionCode": 1,
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "backgroundColor": "#15231d",
+        "foregroundImage": "./assets/studypulse.png"
+      },
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.POST_PROMOTED_NOTIFICATIONS"
+      ]
+    },
+    "extra": {
+      "eas": {
+        "projectId": "8c55be28-daa6-4701-8845-87ad203e947c"
+      }
+    }
+  }
+}
