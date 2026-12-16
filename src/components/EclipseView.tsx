@@ -7,9 +7,10 @@ interface Scout {
   seconds: number;
   required: number;
   report: string | null;
+  destination: 'observatory' | 'islands';
 }
 
-type ShadowId = 'wick' | 'keeper' | 'heron';
+type ShadowId = 'wick' | 'keeper' | 'heron' | 'diver' | 'hound';
 type Move = 'strike' | 'brace' | ShadowId;
 
 interface Battle {
@@ -20,11 +21,14 @@ interface Battle {
   maxFoeHp: number;
   phase: 'grounded' | 'reflection';
   pinned: boolean;
+  exposed?: boolean;
   revealed: boolean;
   used: ShadowId[];
 }
 
 interface Run {
+  destination: 'observatory' | 'islands';
+  surge: boolean;
   stage: 'explore' | 'battle' | 'recovery' | 'extract';
   location: string;
   clue: boolean;
@@ -41,10 +45,14 @@ interface EclipseState {
   escapes: number;
   lenses: number;
   tower: number;
+  islandEscapes: number;
+  tideglass: number;
+  buildings: { id: string; name: string; level: number; current?: string; next: { cost: number; effect: string } | null }[];
+  scoutMinutes: number;
   scout: Scout | null;
   run: Run | null;
   nextRegion: string;
-  roster: { id: ShadowId; name: string; role: string; detail: string; recruited: boolean; assigned: boolean }[];
+  roster: { id: ShadowId; name: string; role: string; action: string; detail: string; hint?: string; recruited: boolean; assigned: boolean }[];
   memories: { id: string; name: string; detail: string; unlocked: boolean; equipped: boolean }[];
   message: string;
 }
@@ -69,6 +77,15 @@ const observatory: Waypoint[] = [
   { id: 'water', name: 'Flooded shortcut', x: 51, y: 73 },
   { id: 'ring', name: 'Mirror court', x: 78, y: 64 },
   { id: 'lens', name: 'Lens chamber', x: 85, y: 38 },
+];
+
+const outerIslands: Waypoint[] = [
+  { id: 'landing', name: 'Skiff landing', x: 16, y: 80 },
+  { id: 'archive', name: 'Harbor chart', x: 22, y: 37 },
+  { id: 'steps', name: 'Bell stair', x: 55, y: 40 },
+  { id: 'water', name: 'Reef crossing', x: 51, y: 76 },
+  { id: 'ring', name: 'Beacon court', x: 74, y: 57 },
+  { id: 'lens', name: 'Tideglass vault', x: 86, y: 35 },
 ];
 
 export function EclipseView({ apiFetch, onStudy, onChronicle }: Props) {
@@ -142,17 +159,20 @@ export function EclipseView({ apiFetch, onStudy, onChronicle }: Props) {
 
   const run = state.run;
   const battle = run?.battle;
+  const islands = run?.destination === 'islands';
+  const map = islands ? outerIslands : observatory;
   const points = run
-    ? observatory.filter(point => {
+    ? map.filter(point => {
       if (run.stage === 'recovery') return ['landing', 'lens'].includes(point.id);
       if (run.stage === 'extract') return ['landing', 'lens'].includes(point.id);
       return ['landing', 'archive', 'steps', 'water'].includes(point.id);
     }).map(point => run.region.name === 'Spring tide' && point.id === 'steps' ? { ...point, x: 65, y: 55 } : point)
     : citadel.filter(point => point.id !== 'islands' || state.tower);
-  const start = (run ? observatory : citadel).find(point => point.id === (run?.location ?? 'yard'))!;
+  const start = (run ? map : citadel).find(point => point.id === (run?.location ?? 'yard'))!;
   const selected = points.find(point => point.id === landmark) ?? start;
   const reflecting = battle?.phase === 'reflection';
-  const displayName = run ? 'The Drowned Observatory' : 'The Citadel';
+  const displayName = islands ? 'The Outer Islands' : run ? 'The Drowned Observatory' : 'The Citadel';
+  const loot = islands ? 'Tideglass' : 'the lens';
 
   return <section className="eclipse">
     <header className="eclipse-header">
@@ -170,15 +190,15 @@ export function EclipseView({ apiFetch, onStudy, onChronicle }: Props) {
         <span>{run?.region.name ?? (state.tower ? 'Watchtower lit' : 'Watchtower dark')}</span>
       </div>
       <div className="eclipse-layout">
-        {run && battle ? <div className={'eclipse-arena' + (reflecting ? ' reflection' : '')}>
+        {run && battle ? <div className={'eclipse-arena' + (reflecting ? ' reflection' : '') + (islands ? ' eclipse-island-arena' : '') + (run.surge ? ' eclipse-surging' : '')}>
           <div className="eclipse-arena-ground" aria-hidden="true"/>
           <img className="eclipse-fighter explorer" key={'explorer-' + animation?.turn} data-move={animation?.move} src="/eclipse/explorer.webp" alt="" />
-          <img className="eclipse-fighter guardian" key={'guardian-' + animation?.turn} data-hit={animation?.move !== 'brace' && Boolean(animation)} src="/eclipse/guardian-figure.webp" alt="" />
+          <img className="eclipse-fighter guardian" key={'guardian-' + animation?.turn} data-hit={animation?.move !== 'brace' && Boolean(animation)} src={islands ? "/eclipse/warden.webp" : "/eclipse/guardian-figure.webp"} alt="" />
           {animation && state.roster.some(shadow => shadow.id === animation.move) && <img key={animation.turn} className="eclipse-cast"
             src={'/eclipse/' + (animation.move === 'keeper' ? 'guardian-figure' : animation.move) + '.webp'} alt="" />}
           <span className="eclipse-turn">Turn {battle.turn}</span>
         </div> : <div className="eclipse-walk">
-          <EclipseWalk key={run ? 'expedition-' + state.attempts : 'citadel'} scene={run ? 'observatory' : 'citadel'}
+          <EclipseWalk key={run ? run.destination + '-' + state.attempts : 'citadel'} scene={islands ? 'islands' : run ? 'observatory' : 'citadel'}
             title={displayName} points={points} start={start} restored={Boolean(!run && state.tower)} onArrive={setLandmark} />
         </div>}
         <div className="eclipse-command">
@@ -188,52 +208,76 @@ export function EclipseView({ apiFetch, onStudy, onChronicle }: Props) {
             <progress aria-label="Guardian health" value={battle.foeHp} max={battle.maxFoeHp} />
             <div className="eclipse-meter"><span>Your health</span><strong>{battle.hp}/{battle.maxHp}</strong></div>
             <progress className="eclipse-player-hp" aria-label="Your health" value={battle.hp} max={battle.maxHp} />
-            <div className="eclipse-intent">
-              <strong>{reflecting ? (battle.pinned ? 'Pinned reflection' : 'Mirror form') : 'Grounded form'}</strong>
-              <p>{reflecting
-                ? battle.pinned ? 'Strike while Wick holds it. Your hit deals 2 extra damage.' : 'The blade barely catches glass. Wick can pin the reflection.'
-                : 'A heavy blow is coming. Brace to block it or strike while it is solid.'}</p>
+            <div className={'eclipse-intent' + (run.surge ? ' eclipse-surge-intent' : '')}>
+              <strong>{run.surge ? 'Undertow surge' : reflecting ? (battle.pinned ? 'Pinned reflection' : 'Mirror form') : 'Grounded form'}</strong>
+              <p>{run.surge
+                ? 'A seven-damage wave is coming. Brace, Anchor, or Sounding Bell to break it.'
+                : reflecting
+                  ? battle.pinned ? 'Strike while Wick holds it. Your hit deals 2 extra damage.' : 'The blade barely catches glass. Wick can pin the reflection.'
+                  : 'A heavy blow is coming. Brace to block it or strike while it is solid.'}</p>
+              {battle.exposed && <p><b>Guard broken.</b> Your next strike deals 4 extra damage.</p>}
             </div>
             <div className="eclipse-actions">
               <button className="eclipse-primary" disabled={busy} onClick={() => void act('combat','strike')}><Swords size={16}/> Strike</button>
               <button disabled={busy} onClick={() => void act('combat','brace')}><Shield size={16}/> Brace</button>
               {state.roster.filter(shadow => shadow.assigned).map(shadow => <button key={shadow.id} disabled={busy || battle.used.includes(shadow.id)}
-                title={shadow.detail} onClick={() => void act('combat',shadow.id)}><Feather size={16}/>{shadow.id === 'wick' ? 'Wick’s lantern' : shadow.id === 'keeper' ? 'Anchor' : 'Wingbeat'}</button>)}
+                title={shadow.detail} onClick={() => void act('combat',shadow.id)}><Feather size={16}/>{shadow.action}</button>)}
             </div>
           </> : <>
             <h4>{selected.name}</h4>
             {!run && selected.id === 'yard' && <p>Beyond the east gate, an observatory that sank years ago still appears in the water.</p>}
             {!run && selected.id === 'gate' && <>
-              <p>{state.scout?.report ? 'Scout route ready' : state.nextRegion}. {state.escapes ? 'An expedition costs one supply.' : 'Your first successful expedition is free.'}</p>
+              <p>{state.scout?.destination === 'observatory' && state.scout.report ? 'Scout route ready' : state.nextRegion}. {state.escapes ? 'An expedition costs one supply.' : 'Your first successful expedition is free.'}</p>
               <button className="eclipse-primary" disabled={busy || (state.escapes > 0 && state.supplies < 1)} onClick={() => void act('enter')}>Enter the Observatory <ArrowDownRight size={16}/></button>
             </>}
             {!run && selected.id === 'scout' && <>
-              <p>{state.scout?.report || (state.scout ? 'Wick is following the old coast road.' : 'Send Wick ahead for one supply. A report arrives after ten more minutes of logged study.')}</p>
+              <p>{state.scout?.report || (state.scout
+                ? `Wick is scouting the ${state.scout.destination === 'islands' ? 'Outer Islands' : 'Observatory'}.`
+                : `Send Wick ahead for one supply. A report arrives after ${state.scoutMinutes} more minutes of logged study.`)}</p>
               {state.scout && !state.scout.report && <progress aria-label="Scout progress" max={state.scout.required} value={state.scout.seconds} />}
-              <button disabled={busy || Boolean(state.scout) || state.supplies < 1} onClick={() => void act('scout')}><Feather size={16}/> Dispatch Wick</button>
+              <div className="eclipse-actions">
+                <button disabled={busy || Boolean(state.scout) || state.supplies < 1} onClick={() => void act('scout')}><Feather size={16}/> Scout the Observatory</button>
+                {state.tower > 0 && <button disabled={busy || Boolean(state.scout) || state.supplies < 1} onClick={() => void act('scout','islands')}><Feather size={16}/> Scout the islands</button>}
+              </div>
             </>}
-            {!run && selected.id === 'islands' && <p>The restored watchtower reveals a chain of islands. A pale fire burns on the nearest shore.</p>}
+            {!run && selected.id === 'islands' && <>
+              <p>A pale fire burns at the Drowned Beacon. Bring back Tideglass to improve the Citadel.</p>
+              {state.scout?.destination === 'islands' && state.scout.report && <p>Your scout report is ready.</p>}
+              <p>{state.islandEscapes ? 'A return voyage costs one supply.' : 'Your first successful voyage is free.'}</p>
+              <button className="eclipse-primary" disabled={busy || (state.islandEscapes > 0 && !state.supplies)} onClick={() => void act('enter','islands')}>
+                Sail to the Outer Islands <ArrowDownRight size={16}/>
+              </button>
+            </>}
             {!run && selected.id === 'tower' && <>
-              <p>{state.tower === 2 ? 'The lens illuminates the outer islands.' : state.tower ? 'Add another Observatory lens and one study supply to widen the light.' : 'Recover a lens from the Observatory to relight the tower.'}</p>
+              <p>{state.tower === 2 ? 'The stronger lens marks a safe line across the reef.' : state.tower ? 'Add another Observatory lens and one study supply to widen the light.' : 'Recover a lens from the Observatory to relight the tower.'}</p>
               {state.tower < 2 && <button disabled={busy || !state.lenses || (state.tower === 1 && !state.supplies)}
                 className="eclipse-primary" onClick={() => void act('build')}><TowerControl size={17}/>{state.tower ? 'Refine the lens' : 'Restore the watchtower'}</button>}
             </>}
             {run?.stage === 'explore' && selected.id === 'archive' && <>
-              <p>{run.clue ? run.region.clue : 'A journal lies open under a bell rope.'}</p>
-              <button disabled={busy || run.clue} onClick={() => void act('clue')}>Read the journal</button>
+              <p>{run.clue ? run.region.clue : islands ? 'The harbor chart is weighted down with a broken sounding bell.' : 'A journal lies open under a bell rope.'}</p>
+              <button disabled={busy || run.clue} onClick={() => void act('clue')}>{islands ? 'Read the harbor chart' : 'Read the journal'}</button>
             </>}
             {run?.stage === 'explore' && ['steps', 'water'].includes(selected.id) && <>
-              <p>{selected.id === 'steps' ? (run.clue ? 'You traced a path above the tide.' : 'Find the safe crossing in the archive.') : 'Save a detour, but start the fight with three fewer health.'}</p>
-              <button className="eclipse-primary" disabled={busy || (selected.id === 'steps' && !run.clue)} onClick={() => void act('route', selected.id)}>Cross to the Mirror Court</button>
+              <p>{islands
+                ? selected.id === 'steps'
+                  ? 'Start on dry ground and look for the Bell Diver. Read the harbor chart to find the stair.'
+                  : state.tower >= 2 ? 'The watchtower lights a safe passage. The Warden starts in Mirror Form.'
+                    : 'Look for the Breakwater Hound. The Warden starts in Mirror Form, but the reef costs 3 health.'
+                : selected.id === 'steps' ? (run.clue ? 'You traced a path above the tide.' : 'Find the safe crossing in the archive.')
+                  : 'Save a detour, but start the fight with three fewer health.'}</p>
+              <button className="eclipse-primary" disabled={busy || (selected.id === 'steps' && !run.clue)} onClick={() => void act('route', selected.id)}>
+                {islands ? 'Approach the Warden' : 'Cross to the Mirror Court'}
+              </button>
             </>}
-            {run?.stage === 'explore' && selected.id === 'landing' && <p>{run.report || 'Follow the upper path to the archive, or cross the flooded courtyard.'}</p>}
-            {run?.stage === 'recovery' && <p>With the guardian gone, the lens chamber is open.</p>}
-            {run?.stage === 'recovery' && selected.id === 'lens' && <button className="eclipse-primary" disabled={busy} onClick={() => void act('lens')}><Gem size={16}/> Recover the lens</button>}
-            {run?.stage === 'extract' && <p>The recovered lens will light the tower when you bring it home.</p>}
-            {run?.stage === 'extract' && selected.id === 'landing' && <button className="eclipse-primary" disabled={busy} onClick={() => void act('extract')}>Bring the lens home <ArrowUpRight size={16}/></button>}
+            {run?.stage === 'explore' && selected.id === 'landing' && <p>{run.report || (islands ? 'Read the harbor chart above the pier, then choose the stair or the reef.' : 'Follow the upper path to the archive, or cross the flooded courtyard.')}</p>}
+            {run?.stage === 'recovery' && <p>{islands ? 'The vault seal gives way, revealing a seam of Tideglass.' : 'With the guardian gone, the lens chamber is open.'}</p>}
+            {run?.stage === 'recovery' && selected.id === 'lens' && <button className="eclipse-primary" disabled={busy} onClick={() => void act('lens')}><Gem size={16}/> Recover {loot}</button>}
+            {run?.stage === 'extract' && <p>{islands ? 'Bring the Tideglass to the skiff to add it to the Citadel’s stores.' : 'The recovered lens will light the tower when you bring it home.'}</p>}
+            {run?.stage === 'extract' && selected.id === 'landing' && <button className="eclipse-primary" disabled={busy} onClick={() => void act('extract')}>Bring {loot} home <ArrowUpRight size={16}/></button>}
+
           </>}
           {run && <button className="eclipse-text eclipse-retreat" disabled={busy} onClick={() => {
-            if (window.confirm('Return to the Citadel and leave the lens behind?')) void act('leave');
+            if (window.confirm('Return to the Citadel and leave ' + loot + ' behind?')) void act('leave');
           }}>Retreat</button>}
         </div>
       </div>
@@ -247,20 +291,35 @@ export function EclipseView({ apiFetch, onStudy, onChronicle }: Props) {
         <div><Flame size={18}/><h3>{state.tower === 2 ? 'The long light' : 'The watchtower burns'}</h3>
           <p>{state.tower === 2 ? 'You can see the outline of the outer islands.' : 'The lens cuts through the fog. Prism Edge is ready to equip.'}</p></div>
       </aside>}
+      {state.tower > 0 && <section className="eclipse-workshop" aria-label="Citadel workshop">
+        <header><h3>Citadel workshop</h3><span><img src="/eclipse/tideglass.webp" alt="" /> {state.tideglass} Tideglass</span></header>
+        <div className="eclipse-buildings">
+          {state.buildings.map(building => <article key={building.id}>
+            <img src={'/eclipse/' + (building.id === 'forge' ? 'tideforge' : 'harbor') + '.webp'} alt="" loading="lazy" />
+            <div>
+              <h4>{building.name}</h4>
+              <p>{building.level ? `Level ${building.level} · ${building.current}` : building.next?.effect}</p>
+              {building.next && building.level > 0 && <p>{building.next.effect}</p>}
+              {building.next && <button className="eclipse-primary" disabled={busy || state.tideglass < building.next.cost}
+                onClick={() => void act('upgrade', building.id)}>{building.level ? 'Upgrade' : 'Build'} {building.name} · {building.next.cost} Tideglass</button>}
+            </div>
+          </article>)}
+        </div>
+      </section>}
       <section className="eclipse-prep" aria-label="Expedition preparation">
         <div>
           <h3>Shadows</h3>
           {state.roster.map(shadow => <article key={shadow.id} className="eclipse-loadout">
             {shadow.recruited && <img src={'/eclipse/' + (shadow.id === 'keeper' ? 'guardian-figure' : shadow.id) + '.webp'} alt="" />}
             <div><h4>{shadow.recruited ? shadow.name : 'Undiscovered Shadow'}</h4>
-              <p>{shadow.recruited ? shadow.detail : 'Read the journal and use Wick in Mirror Form to uncover this Shadow.'}</p></div>
+              <p>{shadow.recruited ? shadow.detail : (shadow.hint || 'Read the journal and use Wick in Mirror Form to uncover this Shadow.')}</p></div>
             {shadow.recruited && <button disabled={busy} aria-pressed={shadow.assigned} aria-label={'Take ' + shadow.name} onClick={() => void act('assign', shadow.id)}>{shadow.assigned ? 'In squad' : 'Add'}</button>}
           </article>)}
         </div>
         <div>
           <h3>Memories</h3>
           {state.memories.map(memory => <article className="eclipse-loadout" key={memory.id}>
-            <div><h4>{memory.name}</h4><p>{memory.unlocked ? memory.detail : 'Restore the watchtower to unlock it.'}</p></div>
+            <div><h4>{memory.name}</h4><p>{memory.unlocked ? memory.detail : memory.id === 'pike' ? 'Build the Tideforge to unlock it.' : 'Restore the watchtower to unlock it.'}</p></div>
             <button disabled={busy || !memory.unlocked || memory.equipped} onClick={() => void act('equip', memory.id)}>{memory.equipped ? 'Equipped' : memory.unlocked ? 'Equip' : 'Locked'}</button>
           </article>)}
         </div>

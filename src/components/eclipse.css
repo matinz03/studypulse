@@ -132,3 +132,21 @@
 .eclipse-cast {position:absolute; isolation:isolate; left:37%; bottom:11%; width:20%; height:48%; object-fit:contain; object-position:bottom; filter:drop-shadow(0 0 12px #f4c27a); pointer-events:none; animation:eclipse-summon .7s ease-out both;}
 @keyframes eclipse-summon {0% {opacity:0;translate:-32% 5%;} 32%,70% {opacity:1;} 100% {opacity:0;translate:32% -6%;}}
 @media (prefers-reduced-motion: reduce) {.eclipse-cast {display:none;}}
+
+.eclipse-island-arena { background-image:url('/eclipse/undertow.webp'); }
+.eclipse-surging { box-shadow:inset 0 -18px 45px #4baeca95; }
+.eclipse-surge-intent { border-color:#a6e2fc; background:#142d3b; }
+.eclipse-workshop header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+.eclipse-workshop h3 { font-size:26px; }
+.eclipse-workshop header span { display:flex; align-items:center; gap:5px; font-size:12px; color:var(--gold); }
+.eclipse-buildings { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.eclipse-buildings article { background:var(--panel); border:1px solid var(--edge); border-radius:11px; overflow:hidden; }
+.eclipse-buildings img { width:100%; aspect-ratio:3.1; object-fit:cover; }
+.eclipse-buildings article:last-child img { object-position:50% 20%; }
+.eclipse-buildings article div { padding:10px; display:grid; gap:7px; }
+.eclipse-buildings h4 { font-family:var(--studio-display, Georgia),serif; font-size:22px; line-height:1; }
+.eclipse-buildings p { color:var(--muted); font-size:12px; line-height:1.4; }
+.eclipse-buildings button { border:1px solid var(--gold); border-radius:7px; padding:7px; font-size:11px; min-height:36px; }
+@media (max-width:640px) {.eclipse-buildings { grid-template-columns:1fr; }}
+
+.eclipse-workshop header img {width:27px;height:22px;object-fit:contain;}
