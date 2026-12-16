@@ -94,6 +94,8 @@ export function EclipseView({ apiFetch, onStudy }: Props) {
   const [landmark, setLandmark] = useState<string>();
   const [animation, setAnimation] = useState<{ move: Move; turn: number }>();
   const inFlight = useRef(false);
+  const retreatDialog = useRef<HTMLDialogElement>(null);
+  const retreatRevision = useRef<number>(null);
 
   function accept(next: EclipseState) {
     setState(current => current && current.revision > next.revision ? current : next);
@@ -274,9 +276,28 @@ export function EclipseView({ apiFetch, onStudy }: Props) {
             {run?.stage === 'extract' && selected.id === 'landing' && <button className="eclipse-primary" disabled={busy} onClick={() => void act('extract')}>Bring {loot} home <ArrowUpRight size={16}/></button>}
 
           </>}
-          {run && <button className="eclipse-text eclipse-retreat" disabled={busy} onClick={() => {
-            if (window.confirm('Return to the Citadel and leave ' + loot + ' behind?')) void act('leave');
-          }}>Retreat</button>}
+          {run && <>
+            <button type="button" className="eclipse-text eclipse-retreat" disabled={busy} onClick={() => {
+              retreatRevision.current = state.revision;
+              retreatDialog.current?.showModal();
+            }}>Retreat</button>
+            <dialog ref={retreatDialog} className="eclipse-retreat-dialog" aria-labelledby="eclipse-retreat-title"
+              aria-describedby="eclipse-retreat-detail">
+              <h4 id="eclipse-retreat-title">Return to the Citadel?</h4>
+              <p id="eclipse-retreat-detail">You’ll leave {loot} behind. Any Shadows you recruited will come with you.</p>
+              <div className="eclipse-actions">
+                <button type="button" onClick={() => retreatDialog.current?.close()}>Stay</button>
+                <button type="button" className="eclipse-primary" disabled={busy} onClick={() => {
+                  retreatDialog.current?.close();
+                  if (state.revision !== retreatRevision.current) {
+                    setError('Your expedition changed. Check your progress before retreating.');
+                    return;
+                  }
+                  void act('leave');
+                }}>Confirm retreat</button>
+              </div>
+            </dialog>
+          </>}
         </div>
       </div>
       <p className="eclipse-log" role="status">{state.message}</p>

@@ -70,7 +70,14 @@
   display:inline-flex; align-items:center; gap:5px; background:transparent; color:var(--gold); border:0;
   padding:5px 0; font-size:12px; justify-self:start;
 }
-.eclipse button.eclipse-retreat { margin-top:8px; }
+.eclipse button.eclipse-retreat { margin-top:8px; min-height:44px; padding-inline:8px; }
+.eclipse-retreat-dialog {
+  margin:auto; width:min(400px, calc(100% - 32px)); padding:20px; border-radius:14px;
+  background:var(--panel); color:var(--ink); border:1px solid var(--edge);
+}
+.eclipse-retreat-dialog::backdrop { background:#080d12b8; }
+.eclipse-retreat-dialog .eclipse-actions { justify-content:flex-end; }
+.eclipse-retreat-dialog button { min-height:44px; }
 .eclipse-arena { background-image:url('/eclipse/guardian.webp'); }
 .eclipse-arena.reflection { box-shadow:inset 0 0 80px #68abe350; }
 .eclipse-arena-ground { position:absolute; inset:auto 0 0; height:39%; background:linear-gradient(transparent,#0b141bd0); }
