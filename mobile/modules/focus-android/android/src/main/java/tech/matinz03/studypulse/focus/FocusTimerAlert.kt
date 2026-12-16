@@ -66,7 +66,7 @@ internal class FocusTimerAlert(private val context: Context) {
     @Suppress("DEPRECATION")
     val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, channelId) else Notification.Builder(context)
     builder.setSmallIcon(R.drawable.ic_focus_timer)
-      .setContentTitle("StudyPulse Â· ${timer.title}")
+      .setContentTitle("StudyPulse · ${timer.title}")
       .setContentIntent(openFocus())
       .setOnlyAlertOnce(true)
       .setOngoing(true)
@@ -82,7 +82,7 @@ internal class FocusTimerAlert(private val context: Context) {
     } else {
       val seconds = if (countdown) timer.remainingSeconds else timer.elapsedSeconds
       val clock = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
-      builder.setShowWhen(false).setContentText(if (countdown) "Paused Â· $clock remaining" else "Paused Â· $clock elapsed")
+      builder.setShowWhen(false).setContentText(if (countdown) "Paused · $clock remaining" else "Paused · $clock elapsed")
     }
     if (timerId.isNotBlank()) {
       if (timer.status == "running") builder.addAction(action(timerId, "pause", "Pause"))
