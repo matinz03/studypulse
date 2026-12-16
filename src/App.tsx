@@ -20,6 +20,7 @@ import {
   Swords,
   Lock,
 } from 'lucide-react';
+import { FloatingTimer } from './components/FloatingTimer';
 import { AuthScreen } from './components/AuthScreen';
 import { FocusView, formatClock } from './components/FocusView';
 import { SessionCompleteModal } from './components/SessionCompleteModal';
@@ -72,6 +73,7 @@ import { pipEngine } from './utils/pipEngine';
 
 const TOKEN_KEY = 'studypulse_token';
 const TIMER_STATE_KEY = 'studypulse_timer_state';
+const PHONE_LAYOUT = '(max-width: 700px), (pointer: coarse) and (max-width: 1024px)';
 const DEVICE_ID_KEY = 'studypulse_device_id';
 
 function getOrCreateDeviceId(): string {
@@ -235,7 +237,22 @@ export function App() {
 
   // Floating PiP, Notifications & PWA Install State
   const [pipActive, setPipActive] = useState<boolean>(() => pipEngine.isActive());
-  const pipSupported = useMemo(() => pipEngine.isSupported(), []);
+  const [phoneLayout, setPhoneLayout] = useState(() => matchMedia(PHONE_LAYOUT).matches);
+  const [inAppPreference, setInAppPreference] = useState<boolean | null>(null);
+  const toolbarFloat = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const media = matchMedia(PHONE_LAYOUT);
+    const update = () => setPhoneLayout(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    const openFocus = () => setTab('focus');
+    window.addEventListener('studypulse:open-focus', openFocus);
+    return () => window.removeEventListener('studypulse:open-focus', openFocus);
+  }, []);
   const [pushEnabled, setPushEnabled] = useState<boolean>(false);
   const [swReg, setSwReg] = useState<ServiceWorkerRegistration | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -478,6 +495,30 @@ export function App() {
     selectedSubjectId,
     subcategorySelection,
   ]);
+
+  const lastAndroidTimer = useRef('');
+  useEffect(() => {
+    const android = (window as Window & { StudyPulseAndroid?: { postMessage: (message: string) => void } }).StudyPulseAndroid;
+    if (!android || (token && !data)) return;
+    const target = getTargetSec(mode, customMins, bonusSec);
+    const started = startedAtMsRef.current - baseElapsedRef.current * 1000;
+    const message = JSON.stringify({
+      type: 'focus-timer',
+      status: !token || !data?.user || showCompleteModal ? 'idle' : isRunning ? 'running' : elapsedSec > 0 ? 'paused' : 'idle',
+      title: getModeLabel(mode),
+      startedAt: started,
+      endsAt: target > 0 ? started + target * 1000 : 0,
+      elapsedSeconds: isRunning ? 0 : elapsedSec,
+      remainingSeconds: isRunning || !target ? 0 : Math.max(0, target - elapsedSec),
+    });
+    if (message === lastAndroidTimer.current) return;
+    try {
+      android.postMessage(message);
+      lastAndroidTimer.current = message;
+    } catch {
+      // The Focus timer keeps running when the notification bridge is unavailable.
+    }
+  }, [token, data?.user?.id, mode, customMins, bonusSec, elapsedSec, isRunning, showCompleteModal]);
 
   const syncServerSchedule = useCallback(
     async (
@@ -966,18 +1007,21 @@ export function App() {
     });
   }, [handleToggleRun, handleBoost5m, handleOpenFinish, handleCompleteActivePipTask]);
 
+  const showInAppTimer = !pipActive && (inAppPreference ?? (phoneLayout && tab !== 'focus' && (isRunning || elapsedSec > 0)));
+
   async function handleTogglePip() {
+    if (showInAppTimer || (!pipActive && (phoneLayout || !pipEngine.isSupported()))) {
+      setInAppPreference(!showInAppTimer);
+      return;
+    }
+    const wasOpen = pipEngine.isActive();
     const active = await pipEngine.toggle({
       onToggleRun: handleToggleRun,
       onBoost5m: handleBoost5m,
       onFinish: handleOpenFinish,
       onCompleteTask: handleCompleteActivePipTask,
     });
-    if (active) {
-      pushToast('Floating Top Mini-App open — stays visible outside your browser! 🪟');
-    } else if (!pipSupported) {
-      pushToast('Browser does not support Floating PiP here — install app or enable Time-Up Alerts instead.');
-    }
+    if (!active && !wasOpen) setInAppPreference(true);
   }
 
   async function handleEnableAlerts() {
@@ -1698,7 +1742,7 @@ export function App() {
 
   const { user } = data;
   const currentPage = navItems.find((item) => item.key === tab)!;
-  const showMiniTimer = tab !== 'focus' && (isRunning || elapsedSec > 0);
+  const showMiniTimer = !phoneLayout && !showInAppTimer && tab !== 'focus' && (isRunning || elapsedSec > 0);
   const miniTimer = formatClock(
     mode === 'stopwatch' ? elapsedSec : Math.max(0, getTargetSec(mode, customMins, bonusSec) - elapsedSec)
   );
@@ -1792,9 +1836,10 @@ export function App() {
             <button
               type="button"
               className="studio-icon-button"
+              ref={toolbarFloat}
               onClick={handleTogglePip}
               aria-label="Floating timer"
-              aria-pressed={pipActive}
+              aria-pressed={pipActive || showInAppTimer}
               title="Floating timer"
             >
               <PictureInPicture2 size={17} aria-hidden="true" />
@@ -1872,8 +1917,7 @@ export function App() {
                     strictMode={strictMode}
                     onToggleStrictMode={() => setStrictMode((v) => !v)}
                     wakeLocked={wakeLocked}
-                    pipActive={pipActive}
-                    pipSupported={pipSupported}
+                    pipActive={pipActive || showInAppTimer}
                     onTogglePip={handleTogglePip}
                     soundPreset={soundPreset}
                     soundVolume={soundVolume}
@@ -2117,6 +2161,16 @@ export function App() {
           </div>
         </main>
       </div>
+
+      {showInAppTimer && !showCompleteModal && (
+        <FloatingTimer clock={miniTimer} mode={getModeLabel(mode)} subject={activeSubject.name} subcategory={subcategory}
+          running={isRunning} started={elapsedSec > 0} canFinish={elapsedSec >= 5} canExtend={mode !== 'stopwatch'}
+          onToggle={handleToggleRun} onAdd={handleBoost5m} onFinish={handleOpenFinish}
+          onFocus={() => setTab('focus')} onClose={() => {
+            setInAppPreference(false);
+            toolbarFloat.current?.focus({ preventScroll: true });
+          }} />
+      )}
 
       {/* Session Completion Celebration Modal */}
       <AnimatePresence>

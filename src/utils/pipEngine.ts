@@ -478,12 +478,18 @@ export function renderCanvasHudToContext(
   const artworkH = Math.round(h * 0.53);
   const artworkX = w - pad - artworkW;
   const artworkY = Math.round(h * 0.22);
-  const columnWidth = artworkX - pad * 2;
+  const columnWidth = artworkX - pad * 1.8;
+  const panelY = Math.round(h * .22);
+  const panelH = Math.round(h * .53);
   const font = 'system-ui, sans-serif';
 
   ctx.save();
   ctx.fillStyle = meta.preview.bg;
   ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = hexToRgba(meta.preview.text, .07);
+  ctx.beginPath();
+  ctx.roundRect(pad * .6, panelY, w - pad * 1.2, panelH, 13);
+  ctx.fill();
 
   ctx.save();
   ctx.translate(artworkX, artworkY);
@@ -510,7 +516,7 @@ export function renderCanvasHudToContext(
   ctx.textAlign = 'left';
   ctx.font = `750 ${Math.round(h * 0.074)}px ${font}`;
   ctx.fillText(pipSubject(s), pad, Math.round(h * 0.32), columnWidth);
-  ctx.font = `650 ${Math.round(h * (s.clockText.length > 5 ? 0.22 : 0.29))}px ${font}`;
+  ctx.font = `650 ${Math.round(h * (s.clockText.length > 5 ? 0.22 : 0.29))}px ui-monospace, monospace`;
   ctx.fillText(s.clockText, pad, Math.round(h * 0.52), columnWidth);
   ctx.fillStyle = palette.muted;
   ctx.font = `600 ${Math.round(h * 0.054)}px ${font}`;
@@ -642,7 +648,7 @@ class FloatingPipEngine {
 
     if (docPip?.requestWindow) {
       try {
-        const win = await docPip.requestWindow({ width: 384, height: 230 });
+        const win = await docPip.requestWindow({ width: 392, height: 244 });
         this.docPipWin = win;
         this.activeKind = 'doc';
         this.setupDocPipDom(win);
@@ -811,19 +817,19 @@ class FloatingPipEngine {
             <canvas id="sp-bg" aria-hidden="true"></canvas>
           </div>
         </div>
-        <div>
+        <div class="pip-footer">
           <div class="pip-meta">
             <span id="sp-purity" class="pip-purity"></span>
             <span id="sp-room" class="pip-room" hidden></span>
             <span id="sp-toast" class="pip-toast" role="status" hidden></span>
           </div>
           <progress id="sp-progress" class="pip-progress" max="1" value="0" aria-label="Timer progress"></progress>
-        </div>
-        <div class="pip-controls" role="group" aria-label="Timer controls">
+          <div class="pip-controls" role="group" aria-label="Timer controls">
           <button type="button" id="sp-toggle" class="pip-primary">Start</button>
           <button type="button" id="sp-boost" aria-label="Add 5 minutes">+5m</button>
           <button type="button" id="sp-task-done" aria-label="Complete current study task" hidden>Done</button>
           <button type="button" id="sp-finish" title="Review and save in StudyPulse">Finish</button>
+          </div>
         </div>
       </main>
     `;

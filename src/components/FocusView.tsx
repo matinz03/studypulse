@@ -69,7 +69,6 @@ interface FocusViewProps {
   onToggleStrictMode: () => void;
   wakeLocked: boolean;
   pipActive: boolean;
-  pipSupported: boolean;
   onTogglePip: () => void;
   soundPreset: SoundPreset;
   soundVolume: number;
@@ -197,7 +196,6 @@ export function FocusView({
   onToggleStrictMode,
   wakeLocked,
   pipActive,
-  pipSupported,
   onTogglePip,
   soundPreset,
   soundVolume,
@@ -926,18 +924,16 @@ export function FocusView({
                     <span>{wagerCoins > 0 ? `Wager ${wagerCoins}` : 'Wager'}</span>
                   </button>
                 )}
-                {pipSupported && (
-                  <button
-                    type="button"
-                    onClick={onTogglePip}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer border transition ${
-                      pipActive ? 'sp-tab-active' : 'sp-badge hover:opacity-90'
-                    }`}
-                  >
-                    <PictureInPicture2 className="w-3 h-3" />
-                    <span>{pipActive ? 'Floating' : 'Float'}</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={onTogglePip}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer border transition ${
+                    pipActive ? 'sp-tab-active' : 'sp-badge hover:opacity-90'
+                  }`}
+                >
+                  <PictureInPicture2 className="w-3 h-3" />
+                  <span>{pipActive ? 'Floating' : 'Float'}</span>
+                </button>
                 {wakeLocked ? (
                   <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-full sp-badge font-medium">
                     <Sun className="w-3 h-3" /> Awake
