@@ -378,6 +378,12 @@ db.transaction(() => {
   }
 }).immediate();
 
+db.transaction(() => {
+  const columns = new Set(db.prepare('PRAGMA table_info(active_timers)').all().map(({ name }) => name));
+  if (!columns.has('android_timer_id')) db.exec('ALTER TABLE active_timers ADD COLUMN android_timer_id TEXT');
+  if (!columns.has('android_context_json')) db.exec('ALTER TABLE active_timers ADD COLUMN android_context_json TEXT');
+}).immediate();
+
 const roomCols = new Set(db.prepare('PRAGMA table_info(study_rooms)').all().map((c) => c.name));
 if (!roomCols.has('is_private')) {
   db.exec('ALTER TABLE study_rooms ADD COLUMN is_private INTEGER NOT NULL DEFAULT 0');

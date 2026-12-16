@@ -139,7 +139,22 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
+interface AndroidTimerAction {
+  id: string;
+  revision: number;
+  status: 'running' | 'paused' | 'finished' | 'expired';
+  startedAtMs?: number;
+  elapsedSec?: number;
+  targetSec?: number;
+}
+
+const androidWindow = window as Window & {
+  StudyPulseAndroid?: { postMessage: (message: string) => void };
+  StudyPulseAndroidV2?: { postMessage: (message: string) => void; onmessage?: (event: MessageEvent<string>) => void };
+};
+
 interface PersistedTimerState {
+  androidTimerId?: string;
   mode: TimerMode;
   customMins: number;
   bonusSec?: number;
@@ -208,11 +223,16 @@ export function App() {
     document.documentElement.setAttribute('data-light', String(theme.light));
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme.preview.bg);
     localStorage.setItem(THEME_STORAGE_KEY, themeId);
+    androidWindow.StudyPulseAndroidV2?.postMessage(JSON.stringify({ type: 'theme', light: theme.light, background: theme.preview.bg }));
   }, [themeId]);
 
   const restored = useMemo(() => loadPersistedTimer(), []);
 
   // Timer state
+  const androidTimerId = useRef(restored.androidTimerId);
+  const androidRevision = useRef(0);
+  const androidControl = useRef<{ id: string; revision: number; capability: string } | null>(null);
+  const [androidUpdate, setAndroidUpdate] = useState(0);
   const [mode, setMode] = useState<TimerMode>(restored.mode || 'pomodoro');
   const [customMins, setCustomMins] = useState<number>(restored.customMins || 35);
   const [bonusSec, setBonusSec] = useState<number>(restored.bonusSec || 0);
@@ -427,6 +447,10 @@ export function App() {
       if (lastAlertKeyRef.current === alertKey) return;
       lastAlertKeyRef.current = alertKey;
 
+      if (androidWindow.StudyPulseAndroidV2) {
+        pushToast(finishedMode === 'break' ? 'Break complete' : 'Focus complete');
+        return;
+      }
       soundEngine.playCompletionChime();
       const mins = Math.max(1, Math.round(durSec / 60));
       const title =
@@ -461,6 +485,7 @@ export function App() {
   useEffect(() => {
     try {
       const payload: PersistedTimerState = {
+        androidTimerId: androidTimerId.current,
         mode,
         customMins,
         bonusSec,
@@ -498,12 +523,15 @@ export function App() {
 
   const lastAndroidTimer = useRef('');
   useEffect(() => {
-    const android = (window as Window & { StudyPulseAndroid?: { postMessage: (message: string) => void } }).StudyPulseAndroid;
+    const android = androidWindow.StudyPulseAndroidV2 ?? androidWindow.StudyPulseAndroid;
     if (!android || (token && !data)) return;
     const target = getTargetSec(mode, customMins, bonusSec);
     const started = startedAtMsRef.current - baseElapsedRef.current * 1000;
     const message = JSON.stringify({
       type: 'focus-timer',
+      control: androidWindow.StudyPulseAndroidV2 && androidControl.current?.id === androidTimerId.current ? androidControl.current : undefined,
+      timerId: androidTimerId.current,
+      targetSec: target,
       status: !token || !data?.user || showCompleteModal ? 'idle' : isRunning ? 'running' : elapsedSec > 0 ? 'paused' : 'idle',
       title: getModeLabel(mode),
       startedAt: started,
@@ -518,7 +546,67 @@ export function App() {
     } catch {
       // The Focus timer keeps running when the notification bridge is unavailable.
     }
-  }, [token, data?.user?.id, mode, customMins, bonusSec, elapsedSec, isRunning, showCompleteModal]);
+  }, [token, data?.user?.id, mode, customMins, bonusSec, elapsedSec, isRunning, showCompleteModal, androidUpdate]);
+
+  const applyAndroidAction = useCallback((action: AndroidTimerAction) => {
+    if (!token || !androidTimerId.current || action.id !== androidTimerId.current ||
+        action.revision <= androidRevision.current) return;
+    androidRevision.current = action.revision;
+    if (androidControl.current) androidControl.current.revision = action.revision;
+
+    if (action.status === 'finished') {
+      androidTimerId.current = undefined;
+      androidControl.current = null;
+      baseElapsedRef.current = 0;
+      setIsRunning(false);
+      setElapsedSec(0);
+      setBonusSec(0);
+      setShowCompleteModal(false);
+      setPurityPct(100);
+      setWagerCoins(0);
+      setFocusTask('');
+      void refreshBootstrap();
+      return;
+    }
+
+    const elapsed = action.elapsedSec ?? 0;
+    const target = action.targetSec ?? 0;
+    baseElapsedRef.current = elapsed;
+    startedAtMsRef.current = action.startedAtMs ?? Date.now();
+    setElapsedSec(elapsed);
+    setIsRunning(action.status === 'running');
+    setBonusSec(Math.max(0, target - getTargetSec(mode, customMins, 0)));
+    if (action.status === 'expired') {
+      if (mode === 'break') {
+        setMode('pomodoro');
+        setElapsedSec(0);
+        baseElapsedRef.current = 0;
+      } else {
+        setPendingDurationSec(elapsed);
+        setShowCompleteModal(true);
+      }
+    }
+  }, [token, refreshBootstrap, mode, customMins]);
+
+  useEffect(() => {
+    const android = androidWindow.StudyPulseAndroidV2;
+    if (!android) return;
+    const check = () => android.postMessage(JSON.stringify({ type: 'focus-state-request' }));
+    android.onmessage = event => {
+      try { applyAndroidAction(JSON.parse(event.data)); } catch { /* Invalid native state. */ }
+    };
+    check();
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      android.onmessage = undefined;
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [applyAndroidAction]);
+
+  const applyAndroidActionRef = useRef(applyAndroidAction);
+  applyAndroidActionRef.current = applyAndroidAction;
 
   const syncServerSchedule = useCallback(
     async (
@@ -531,10 +619,17 @@ export function App() {
       source?: ActiveTimerState
     ) => {
       if (!token) return;
+      const native = androidWindow.StudyPulseAndroidV2;
+      if (native && running && !androidTimerId.current) androidTimerId.current = crypto.randomUUID();
+      const timerId = native ? androidTimerId.current : undefined;
+      if (!running && curElapsed === 0) {
+        androidTimerId.current = undefined;
+        androidControl.current = null;
+      }
       setTimerSyncStatus('syncing');
       try {
         if (running || curElapsed > 0) {
-          await apiFetch('/api/timer/active', {
+          const synced = await apiFetch('/api/timer/active', {
             method: 'PUT',
             body: JSON.stringify({
               mode: curMode,
@@ -550,13 +645,23 @@ export function App() {
               isRunning: running,
               strictMode: source?.strictMode ?? strictMode,
               deviceId,
+              androidTimerId: timerId,
+              androidPurity: purityPct,
+              androidRoomId: selectedRoomId,
+              androidWager: wagerCoins,
             }),
           });
+          if (timerId && androidTimerId.current === timerId && synced.androidControl &&
+              synced.androidControl.revision > androidRevision.current) {
+            androidControl.current = synced.androidControl;
+            androidRevision.current = synced.androidControl.revision;
+            setAndroidUpdate(n => n + 1);
+          }
         } else {
           await apiFetch('/api/timer/active', { method: 'DELETE' });
         }
 
-        if (running && curMode !== 'stopwatch' && targetSecVal > curElapsed) {
+        if (!native && running && curMode !== 'stopwatch' && targetSecVal > curElapsed) {
           const targetEndMs = Date.now() + (targetSecVal - curElapsed) * 1000;
           await apiFetch('/api/timer/schedule', {
             method: 'POST',
@@ -568,7 +673,7 @@ export function App() {
               durationSec: targetSecVal,
             }),
           });
-        } else {
+        } else if (!native) {
           await apiFetch('/api/timer/cancel', { method: 'POST' });
         }
         setTimerSyncStatus('synced');
@@ -576,7 +681,7 @@ export function App() {
         setTimerSyncStatus('offline');
       }
     },
-    [token, apiFetch, activeSubject.id, activeSubject.color, subcategory, activeTaskId, strictMode, deviceId]
+    [token, apiFetch, activeSubject.id, activeSubject.color, subcategory, activeTaskId, strictMode, deviceId, purityPct, selectedRoomId, wagerCoins]
   );
 
   // Auto-join room from ?invite=<code> deep-link once authenticated
@@ -641,6 +746,7 @@ export function App() {
           } else if (msg.type === 'timer_expired' && msg.userId === data?.user.id) {
             triggerCompletionAlert(msg.mode, msg.durationSec, msg.subjectName);
           } else if (msg.type === 'timer_state_sync') {
+            if (msg.androidAction) applyAndroidActionRef.current(msg.androidAction);
             const incoming: ActiveTimerState | null = msg.activeTimer || null;
             if (!incoming) {
               setRemoteTimer(null);
@@ -693,8 +799,6 @@ export function App() {
   // Wall-clock accurate Focus Timer Ticker (resists background throttling & sleep)
   useEffect(() => {
     if (!isRunning) return;
-    startedAtMsRef.current = Date.now();
-    baseElapsedRef.current = elapsedSec;
     const target = getTargetSec(mode, customMins, bonusSec);
 
     const tick = () => {
@@ -714,7 +818,7 @@ export function App() {
           setShowCompleteModal(true);
           triggerCompletionAlert(mode, target, activeSubject.name);
         }
-        syncServerSchedule(false, mode, target, target, activeSubject.name, focusTask);
+        if (!androidWindow.StudyPulseAndroidV2) syncServerSchedule(false, mode, target, target, activeSubject.name, focusTask);
         return;
       }
       setElapsedSec(realElapsed);
@@ -852,6 +956,8 @@ export function App() {
   }
 
   function handleLogout() {
+    androidTimerId.current = undefined;
+    androidControl.current = null;
     soundEngine.stop();
     pipEngine.close();
     setSoundPreset('off');
@@ -864,32 +970,25 @@ export function App() {
   }
 
   const handleToggleRun = useCallback(() => {
-    setIsRunning((prevRunning) => {
-      const nextRunning = !prevRunning;
-      const target = getTargetSec(mode, customMins, bonusSec);
-      if (nextRunning) {
-        if (soundPreset !== 'off') {
-          soundEngine.setPreset(soundPreset, soundVolume);
-        }
-        baseElapsedRef.current = elapsedSec;
-        startedAtMsRef.current = Date.now();
-        syncServerSchedule(true, mode, elapsedSec, target, activeSubject.name, focusTask);
-      } else {
-        const realElapsed = baseElapsedRef.current + Math.max(0, Math.floor((Date.now() - startedAtMsRef.current) / 1000));
-        baseElapsedRef.current = realElapsed;
-        startedAtMsRef.current = Date.now();
-        setElapsedSec(realElapsed);
-        syncServerSchedule(false, mode, realElapsed, target, activeSubject.name, focusTask);
-      }
-      return nextRunning;
-    });
-  }, [mode, customMins, bonusSec, elapsedSec, activeSubject.name, focusTask, soundPreset, soundVolume, syncServerSchedule]);
+    const target = getTargetSec(mode, customMins, bonusSec);
+    const now = Date.now();
+    const nextElapsed = isRunning
+      ? baseElapsedRef.current + Math.max(0, Math.floor((now - startedAtMsRef.current) / 1000))
+      : elapsedSec;
+    if (!isRunning && soundPreset !== 'off') soundEngine.setPreset(soundPreset, soundVolume);
+    baseElapsedRef.current = nextElapsed;
+    startedAtMsRef.current = now;
+    setElapsedSec(nextElapsed);
+    setIsRunning(!isRunning);
+    void syncServerSchedule(!isRunning, mode, nextElapsed, target, activeSubject.name, focusTask);
+  }, [isRunning, mode, customMins, bonusSec, elapsedSec, activeSubject.name, focusTask, soundPreset, soundVolume, syncServerSchedule]);
 
   function handleChangeMode(m: TimerMode) {
     if (isRunning) {
       pushToast('Pause or finish the current block before switching modes.');
       return;
     }
+    if (androidTimerId.current) void syncServerSchedule(false, mode, 0, 0, activeSubject.name, '');
     setMode(m);
     setBonusSec(0);
     baseElapsedRef.current = 0;
@@ -946,8 +1045,10 @@ export function App() {
       const nextBonus = bonusSec + added;
       setBonusSec(nextBonus);
       const nextTarget = getTargetSec(mode, customMins, nextBonus);
-      if (isRunning) {
-        syncServerSchedule(true, mode, currentReal, nextTarget, activeSubject.name, focusTask);
+      if (isRunning || androidWindow.StudyPulseAndroidV2) {
+        startedAtMsRef.current = Date.now();
+        baseElapsedRef.current = currentReal;
+        syncServerSchedule(isRunning, mode, currentReal, nextTarget, activeSubject.name, focusTask);
       }
     }
     pushToast('+5m added to current timer ⚡');
@@ -1007,7 +1108,8 @@ export function App() {
     });
   }, [handleToggleRun, handleBoost5m, handleOpenFinish, handleCompleteActivePipTask]);
 
-  const showInAppTimer = !pipActive && (inAppPreference ?? (phoneLayout && tab !== 'focus' && (isRunning || elapsedSec > 0)));
+  const nativeFocus = Boolean(androidWindow.StudyPulseAndroidV2 && phoneLayout && tab === 'focus');
+  const showInAppTimer = !nativeFocus && !pipActive && (inAppPreference ?? (phoneLayout && tab !== 'focus' && (isRunning || elapsedSec > 0)));
 
   async function handleTogglePip() {
     if (showInAppTimer || (!pipActive && (phoneLayout || !pipEngine.isSupported()))) {
@@ -1025,6 +1127,10 @@ export function App() {
   }
 
   async function handleEnableAlerts() {
+    if (androidWindow.StudyPulseAndroidV2) {
+      androidWindow.StudyPulseAndroidV2.postMessage(JSON.stringify({ type: 'notification-settings' }));
+      return;
+    }
     try {
       if (typeof Notification === 'undefined') {
         pushToast('System notifications are not available on this browser.');
@@ -1105,7 +1211,7 @@ export function App() {
     shareToFeed: boolean;
     startBreakAfter?: boolean;
   }) {
-    const requestKey = timerLogRequest.current ??= crypto.randomUUID();
+    const requestKey = timerLogRequest.current ??= androidTimerId.current || crypto.randomUUID();
     const res = await apiFetch('/api/sessions', {
       method: 'POST',
       headers: { 'Idempotency-Key': requestKey },
@@ -1124,6 +1230,8 @@ export function App() {
         wagerCoins,
       }),
     });
+    androidTimerId.current = undefined;
+    androidControl.current = null;
     setShowCompleteModal(false);
     baseElapsedRef.current = 0;
     startedAtMsRef.current = Date.now();
@@ -1833,23 +1941,25 @@ export function App() {
                 </button>
               </div>
             )}
-            <button
-              type="button"
-              className="studio-icon-button"
-              ref={toolbarFloat}
-              onClick={handleTogglePip}
-              aria-label="Floating timer"
-              aria-pressed={pipActive || showInAppTimer}
-              title="Floating timer"
-            >
-              <PictureInPicture2 size={17} aria-hidden="true" />
-            </button>
+            {!nativeFocus && (
+              <button
+                type="button"
+                className="studio-icon-button"
+                ref={toolbarFloat}
+                onClick={handleTogglePip}
+                aria-label="Floating timer"
+                aria-pressed={pipActive || showInAppTimer}
+                title="Floating timer"
+              >
+                <PictureInPicture2 size={17} aria-hidden="true" />
+              </button>
+            )}
             <button
               type="button"
               className="studio-icon-button"
               onClick={handleEnableAlerts}
-              aria-label={pushEnabled ? 'Timer notifications enabled' : 'Enable timer notifications'}
-              title={pushEnabled ? 'Notifications enabled' : 'Enable notifications'}
+              aria-label={androidWindow.StudyPulseAndroidV2 ? 'Timer notification settings' : pushEnabled ? 'Timer notifications enabled' : 'Enable timer notifications'}
+              title={androidWindow.StudyPulseAndroidV2 ? 'Notification settings' : pushEnabled ? 'Notifications enabled' : 'Enable notifications'}
             >
               {pushEnabled ? <BellRing size={17} aria-hidden="true" /> : <Bell size={17} aria-hidden="true" />}
             </button>
@@ -2188,6 +2298,8 @@ export function App() {
             subcategoryOptions={subcategoryOptions}
             onSave={handleSaveSession}
             onDiscard={() => {
+              androidTimerId.current = undefined;
+              androidControl.current = null;
               setShowCompleteModal(false);
               baseElapsedRef.current = 0;
               startedAtMsRef.current = Date.now();

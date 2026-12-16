@@ -4,6 +4,12 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.graphics.Color
+import android.os.Build
+import android.provider.Settings
+import androidx.core.view.WindowCompat
+import androidx.webkit.JavaScriptReplyProxy
+import expo.modules.kotlin.viewevent.EventDispatcher
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -18,12 +24,12 @@ import expo.modules.kotlin.views.ExpoView
 import org.json.JSONObject
 
 private const val SITE_HOST = "v2.study.matinz03.tech"
-private const val SITE_ORIGIN = "https://v2.study.matinz03.tech"
 
 class FocusAndroidModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("FocusAndroid")
     View(StudyPulseWebView::class) {
+      Events("onSiteTheme")
       Prop("focusRequest") { view: StudyPulseWebView, request: Int ->
         if (request > 0) view.openFocus()
       }
@@ -35,13 +41,15 @@ class FocusAndroidModule : Module() {
 class StudyPulseWebView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   override val shouldUseAndroidLayout = true
   private val web = WebView(context)
-  private val alerts = FocusTimerAlert(context)
+  private val runtime = FocusTimerRuntime(context.applicationContext)
+  private val onSiteTheme by EventDispatcher<Map<String, Any>>()
+  private var reply: JavaScriptReplyProxy? = null
   private val preferences = context.getSharedPreferences("focus_alert_preferences", Context.MODE_PRIVATE)
   private val activity get() = appContext.currentActivity
-  private var lastTimer: FocusTimer? = null
   private var focusPending = false
 
   init {
+    web.setBackgroundColor(Color.rgb(17, 21, 17))
     web.settings.apply {
       javaScriptEnabled = true
       domStorageEnabled = true
@@ -63,19 +71,28 @@ class StudyPulseWebView(context: Context, appContext: AppContext) : ExpoView(con
       }
     }
     if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-      WebViewCompat.addWebMessageListener(web, "StudyPulseAndroid", setOf(SITE_ORIGIN)) { _, message, origin, mainFrame, _ ->
+      WebViewCompat.addWebMessageListener(web, "StudyPulseAndroidV2", setOf(SITE_ORIGIN)) { _, message, origin, mainFrame, proxy ->
         if (!mainFrame || !isStudyPulse(origin)) return@addWebMessageListener
-        val payload = message.data?.takeIf { it.length <= 1024 } ?: return@addWebMessageListener
-        val timer = runCatching { FocusTimer.parse(JSONObject(payload)) }.getOrNull()
-          ?: return@addWebMessageListener
-        lastTimer = timer
-        if (timer.status == "running" && !alerts.permissionGranted() && !preferences.getBoolean("asked", false)) {
-          activity?.takeIf { it.hasWindowFocus() }?.let {
-            preferences.edit().putBoolean("asked", true).apply()
-            it.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 26)
+        val payload = message.data?.takeIf { it.length <= 2048 } ?: return@addWebMessageListener
+        val value = runCatching { JSONObject(payload) }.getOrNull() ?: return@addWebMessageListener
+        when (value.optString("type")) {
+          "theme" -> updateTheme(value)
+          "notification-settings" -> openNotificationSettings()
+          "focus-state-request" -> {
+            reply = proxy
+            runtime.result()?.let(proxy::postMessage)
+          }
+          "focus-timer" -> {
+            val timer = FocusTimer.parse(value) ?: return@addWebMessageListener
+            if (timer.status == "running" && !runtime.alerts.permissionGranted() && !preferences.getBoolean("asked", false)) {
+              activity?.takeIf { it.hasWindowFocus() }?.let {
+                preferences.edit().putBoolean("asked", true).apply()
+                it.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 26)
+              }
+            }
+            runtime.receive(value)
           }
         }
-        alerts.show(timer)
       }
     }
     addView(web, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -91,8 +108,38 @@ class StudyPulseWebView(context: Context, appContext: AppContext) : ExpoView(con
     if (loaded) web.evaluateJavascript("window.dispatchEvent(new Event('studypulse:open-focus'));", null)
   }
 
+  private fun openNotificationSettings() {
+    val host = activity?.takeIf { it.hasWindowFocus() } ?: return
+    if (Build.VERSION.SDK_INT >= 36) {
+      val promotion = Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+      if (runCatching { host.startActivity(promotion) }.isSuccess) return
+    }
+    val settings = if (Build.VERSION.SDK_INT >= 26) {
+      Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    } else {
+      Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+    }
+    runCatching { host.startActivity(settings) }
+  }
+
+  private fun updateTheme(value: JSONObject) {
+    val background = value.optString("background")
+    if (!background.matches(Regex("#[0-9a-fA-F]{6}"))) return
+    val light = value.optBoolean("light")
+    web.setBackgroundColor(Color.parseColor(background))
+    onSiteTheme(mapOf("background" to background, "light" to light))
+    activity?.window?.let { window ->
+      WindowCompat.getInsetsController(window, web).isAppearanceLightNavigationBars = light
+      if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+    }
+  }
+
   override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
     super.onWindowFocusChanged(hasWindowFocus)
-    if (hasWindowFocus) lastTimer?.let(alerts::show)
+    if (hasWindowFocus) {
+      runtime.refresh()
+      runtime.result()?.let { result -> reply?.let { runCatching { it.postMessage(result) } } }
+    }
   }
 }

@@ -172,16 +172,17 @@ function getUserStudyStats(userId) {
   `).get(todayStartMs, weekStartMs, userId);
 }
 
-function signToken(payload) {
+function signToken(payload, scope = '') {
   const data = Buffer.from(JSON.stringify(payload)).toString('base64url');
-  const sig = crypto.createHmac('sha256', AUTH_SECRET).update(data).digest('base64url');
+  const sig = crypto.createHmac('sha256', AUTH_SECRET).update(scope + data).digest('base64url');
   return `${data}.${sig}`;
 }
 
-function verifyToken(token) {
+function verifyToken(token, scope = '') {
   if (!token || typeof token !== 'string' || !token.includes('.')) return null;
   const [data, sig] = token.split('.');
-  const expected = crypto.createHmac('sha256', AUTH_SECRET).update(data).digest('base64url');
+  if (!data || !sig || !/^[\w-]+$/.test(sig)) return null;
+  const expected = crypto.createHmac('sha256', AUTH_SECRET).update(scope + data).digest('base64url');
   if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
     return null;
   }
@@ -489,6 +490,15 @@ setInterval(() => {
   const markFired = db.prepare('UPDATE scheduled_timers SET fired = 1 WHERE user_id = ?');
   for (const row of due) {
     markFired.run(row.user_id);
+    const android = db.prepare('SELECT * FROM active_timers WHERE user_id = ? AND android_timer_id IS NOT NULL').get(row.user_id);
+    if (android) {
+      // Android owns the audible alert. Keep the shared timer ready to log when the app returns.
+      if (android.is_running && android.target_sec > 0 &&
+          android.started_at_ms + (android.target_sec - android.accumulated_sec) * 1000 <= now) {
+        db.prepare('UPDATE active_timers SET is_running = 0, accumulated_sec = target_sec WHERE user_id = ?').run(row.user_id);
+      }
+      continue;
+    }
     broadcast({
       type: 'timer_expired',
       userId: row.user_id,
@@ -856,6 +866,27 @@ function buildFeed(userId, friendSet, { scope = 'all', subject = '', subcategory
   });
 }
 
+function publicTimer(row) {
+  return row
+    ? {
+        mode: row.mode,
+        subjectId: row.subject_id,
+        subjectName: row.subject_name,
+        subjectColor: row.subject_color,
+        subcategory: row.subcategory,
+        taskId: row.task_id,
+        taskTitle: row.task_title,
+        targetSec: row.target_sec,
+        startedAtMs: row.started_at_ms,
+        accumulatedSec: row.accumulated_sec,
+        isRunning: Boolean(row.is_running),
+        strictMode: Boolean(row.strict_mode),
+        deviceId: row.device_id,
+        updatedAt: row.updated_at,
+      }
+    : null;
+}
+
 function buildBootstrap(userId) {
   ensureUniversitySeed(userId);
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
@@ -1133,25 +1164,7 @@ function buildBootstrap(userId) {
   const league = computeLeagueState(weekMins, weekBoard);
   const activeDuel = buildDuelState(userId, weekMins, weekBoard, directory);
 
-  const activeTimerRow = db.prepare('SELECT * FROM active_timers WHERE user_id = ?').get(userId);
-  const activeTimer = activeTimerRow
-    ? {
-        mode: activeTimerRow.mode,
-        subjectId: activeTimerRow.subject_id,
-        subjectName: activeTimerRow.subject_name,
-        subjectColor: activeTimerRow.subject_color,
-        subcategory: activeTimerRow.subcategory,
-        taskId: activeTimerRow.task_id,
-        taskTitle: activeTimerRow.task_title,
-        targetSec: activeTimerRow.target_sec,
-        startedAtMs: activeTimerRow.started_at_ms,
-        accumulatedSec: activeTimerRow.accumulated_sec,
-        isRunning: Boolean(activeTimerRow.is_running),
-        strictMode: Boolean(activeTimerRow.strict_mode),
-        deviceId: activeTimerRow.device_id,
-        updatedAt: activeTimerRow.updated_at,
-      }
-    : null;
+  const activeTimer = publicTimer(db.prepare('SELECT * FROM active_timers WHERE user_id = ?').get(userId));
 
   return {
     user: {
@@ -1283,6 +1296,19 @@ app.post('/api/timer/cancel', authMiddleware, (req, res) => {
   res.json({ ok: true });
 });
 
+function scheduleAndroidExpiry(userId, targetEndMs, mode, subjectName, taskTitle, targetSec) {
+  if (!targetEndMs) {
+    db.prepare('DELETE FROM scheduled_timers WHERE user_id = ?').run(userId);
+    return;
+  }
+  db.prepare(`
+    INSERT INTO scheduled_timers (user_id, target_end_ms, mode, subject_name, task_title, duration_sec, fired)
+    VALUES (?, ?, ?, ?, ?, ?, 0)
+    ON CONFLICT(user_id) DO UPDATE SET target_end_ms = excluded.target_end_ms, mode = excluded.mode,
+      subject_name = excluded.subject_name, task_title = excluded.task_title, duration_sec = excluded.duration_sec, fired = 0
+  `).run(userId, targetEndMs, mode, subjectName, taskTitle, targetSec);
+}
+
 app.put('/api/timer/active', authMiddleware, (req, res) => {
   const mode = String(req.body?.mode || 'pomodoro').slice(0, 20);
   const subjectId = req.body?.subjectId ? Number(req.body.subjectId) : null;
@@ -1297,11 +1323,20 @@ app.put('/api/timer/active', authMiddleware, (req, res) => {
   const isRunning = req.body?.isRunning ? 1 : 0;
   const strictMode = req.body?.strictMode ? 1 : 0;
   const deviceId = String(req.body?.deviceId || '').slice(0, 64);
-  const now = Date.now();
+  const androidTimerId = validAndroidTimerId(req.body?.androidTimerId) ? req.body.androidTimerId : null;
+  if (androidTimerId && db.prepare('SELECT 1 FROM study_session_requests WHERE user_id = ? AND request_key = ?')
+    .get(req.user.id, androidTimerId)) return res.status(409).json({ error: 'Focus session already finished' });
+  const androidContext = androidTimerId ? JSON.stringify({
+    purityPct: Number(req.body?.androidPurity) || 100,
+    roomId: Number(req.body?.androidRoomId) || null,
+    wagerCoins: Number(req.body?.androidWager) || 0,
+  }) : null;
+  const previous = db.prepare('SELECT updated_at FROM active_timers WHERE user_id = ?').get(req.user.id);
+  const now = Math.max(Date.now(), (previous?.updated_at ?? 0) + 1);
 
   db.prepare(`
-    INSERT INTO active_timers (user_id, mode, subject_id, subject_name, subject_color, subcategory, task_id, task_title, target_sec, started_at_ms, accumulated_sec, is_running, strict_mode, device_id, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO active_timers (user_id, mode, subject_id, subject_name, subject_color, subcategory, task_id, task_title, target_sec, started_at_ms, accumulated_sec, is_running, strict_mode, device_id, updated_at, android_timer_id, android_context_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(user_id) DO UPDATE SET
       mode = excluded.mode,
       subject_id = excluded.subject_id,
@@ -1316,8 +1351,10 @@ app.put('/api/timer/active', authMiddleware, (req, res) => {
       is_running = excluded.is_running,
       strict_mode = excluded.strict_mode,
       device_id = excluded.device_id,
-      updated_at = excluded.updated_at
-  `).run(req.user.id, mode, subjectId, subjectName, subjectColor, subcategory, taskId, taskTitle, targetSec, startedAtMs, accumulatedSec, isRunning, strictMode, deviceId, now);
+      updated_at = excluded.updated_at,
+      android_timer_id = excluded.android_timer_id,
+      android_context_json = excluded.android_context_json
+  `).run(req.user.id, mode, subjectId, subjectName, subjectColor, subcategory, taskId, taskTitle, targetSec, startedAtMs, accumulatedSec, isRunning, strictMode, deviceId, now, androidTimerId, androidContext);
 
   const activeTimer = {
     mode,
@@ -1341,11 +1378,25 @@ app.put('/api/timer/active', authMiddleware, (req, res) => {
       ws.send(JSON.stringify({ type: 'timer_state_sync', activeTimer }));
     }
   }
-  res.json({ ok: true, activeTimer });
+  if (androidTimerId) {
+    const end = isRunning && targetSec > accumulatedSec ? startedAtMs + (targetSec - accumulatedSec) * 1000 : 0;
+    scheduleAndroidExpiry(req.user.id, end, mode, subjectName, taskTitle, targetSec);
+  }
+  const androidControl = androidTimerId ? {
+    id: androidTimerId,
+    revision: now,
+    capability: signToken({
+      uid: req.user.id, tv: req.user.token_version || 1, timer: androidTimerId, device: deviceId,
+      exp: Date.now() + 7 * 86400_000,
+    }, 'android-focus:'),
+  } : null;
+  res.json({ ok: true, activeTimer, androidControl });
 });
 
 app.delete('/api/timer/active', authMiddleware, (req, res) => {
+  const active = db.prepare('SELECT android_timer_id FROM active_timers WHERE user_id = ?').get(req.user.id);
   db.prepare('DELETE FROM active_timers WHERE user_id = ?').run(req.user.id);
+  if (active?.android_timer_id) db.prepare('DELETE FROM scheduled_timers WHERE user_id = ?').run(req.user.id);
   for (const ws of wsSockets) {
     if (ws.readyState === 1 && ws.userId === req.user.id) {
       ws.send(JSON.stringify({ type: 'timer_state_sync', activeTimer: null }));
@@ -2099,6 +2150,9 @@ const saveStudySession = db.transaction((req, requestKey) => {
     db.prepare('UPDATE study_tasks SET completed_pomos = completed_pomos + 1 WHERE id = ? AND user_id = ?').run(taskId, req.user.id);
   }
   db.prepare('DELETE FROM scheduled_timers WHERE user_id = ?').run(req.user.id);
+  if (validAndroidTimerId(requestKey)) {
+    db.prepare('DELETE FROM active_timers WHERE user_id = ? AND android_timer_id = ?').run(req.user.id, requestKey);
+  }
 
   const session = db.prepare('SELECT * FROM study_sessions WHERE id = ?').get(Number(info.lastInsertRowid));
   const updatedUser = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
@@ -2128,23 +2182,115 @@ const saveStudySession = db.transaction((req, requestKey) => {
   return { result: { ...result, session }, repeated: false, activeRoomId };
 });
 
+function validAndroidTimerId(id) {
+  return typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id);
+}
+
+function androidTimerSnapshot(row, id, revision = row?.updated_at) {
+  if (!row) return { id, revision, status: 'finished' };
+  return {
+    id, revision, status: row.is_running ? 'running' : 'paused',
+    startedAtMs: row.started_at_ms, elapsedSec: row.accumulated_sec, targetSec: row.target_sec,
+  };
+}
+
+const controlAndroidTimer = db.transaction((user, claims, action, revision) => {
+  const row = db.prepare('SELECT * FROM active_timers WHERE user_id = ?').get(user.id);
+  const now = Date.now();
+  if (!row || row.android_timer_id !== claims.timer || row.device_id !== claims.device) {
+    return { snapshot: androidTimerSnapshot(null, claims.timer, now) };
+  }
+  if (row.updated_at !== revision) return { snapshot: androidTimerSnapshot(row, claims.timer) };
+
+  const elapsed = row.accumulated_sec + (row.is_running ? Math.max(0, Math.floor((now - row.started_at_ms) / 1000)) : 0);
+  const target = row.target_sec;
+  const expired = target > 0 && elapsed >= target;
+  if (expired || action === 'finish') {
+    const saved = !expired && row.mode !== 'break' && elapsed >= 5 ? saveStudySession({
+      user,
+      body: {
+        ...JSON.parse(row.android_context_json || '{}'),
+        subjectName: row.subject_name,
+        subjectColor: row.subject_color,
+        subcategory: row.subcategory,
+        mode: row.mode,
+        durationSec: elapsed,
+        strictMode: Boolean(row.strict_mode),
+        taskId: row.task_id,
+        note: row.task_title,
+        shareToFeed: false,
+      },
+    }, claims.timer) : null;
+    db.prepare('DELETE FROM active_timers WHERE user_id = ?').run(user.id);
+    db.prepare('DELETE FROM scheduled_timers WHERE user_id = ?').run(user.id);
+    const snapshot = androidTimerSnapshot(null, claims.timer, Math.max(now, revision + 1));
+    if (expired) Object.assign(snapshot, { status: 'expired', elapsedSec: target, targetSec: target });
+    return { snapshot, saved, changed: true };
+  }
+
+  let running = row.is_running;
+  let nextTarget = target;
+  if (action === 'pause' && running) running = 0;
+  if (action === 'resume' && !running) running = 1;
+  if (action === 'extend' && target > 0) nextTarget = Math.min(43200, target + 300);
+  if (running === row.is_running && nextTarget === target) return { snapshot: androidTimerSnapshot(row, claims.timer) };
+
+  const updatedAt = Math.max(now, revision + 1);
+  db.prepare(`
+    UPDATE active_timers SET is_running = ?, target_sec = ?, started_at_ms = ?, accumulated_sec = ?, updated_at = ?
+    WHERE user_id = ?
+  `).run(running, nextTarget, now, elapsed, updatedAt, user.id);
+  const end = running && nextTarget > elapsed ? now + (nextTarget - elapsed) * 1000 : 0;
+  scheduleAndroidExpiry(user.id, end, row.mode, row.subject_name, row.task_title, nextTarget);
+  return { snapshot: androidTimerSnapshot({
+    ...row, is_running: running, target_sec: nextTarget, started_at_ms: now, accumulated_sec: elapsed, updated_at: updatedAt,
+  }, claims.timer), changed: true };
+});
+
+app.post('/api/timer/android/action', (req, res) => {
+  const claims = verifyToken(req.get('Authorization')?.replace(/^Bearer /, ''), 'android-focus:');
+  if (!claims || !validAndroidTimerId(claims.timer)) return res.status(401).json({ error: 'Timer authorization expired' });
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(claims.uid);
+  if (!user || claims.tv !== (user.token_version || 1)) return res.status(401).json({ error: 'Timer authorization expired' });
+  const action = req.body?.action;
+  const revision = req.body?.revision;
+  if (!['pause', 'resume', 'extend', 'finish'].includes(action) || !Number.isSafeInteger(revision)) {
+    return res.status(400).json({ error: 'Invalid timer action' });
+  }
+  const { snapshot, saved, changed } = controlAndroidTimer.immediate(user, claims, action, revision);
+  if (saved && !saved.repeated) publishStudySession(user, saved.result, saved.activeRoomId);
+  if (changed) {
+    const state = snapshot.status === 'running' || snapshot.status === 'paused'
+      ? publicTimer(db.prepare('SELECT * FROM active_timers WHERE user_id = ?').get(user.id))
+      : null;
+    for (const ws of wsSockets) {
+      if (ws.readyState === 1 && ws.userId === user.id) {
+        ws.send(JSON.stringify({ type: 'timer_state_sync', activeTimer: state, androidAction: snapshot }));
+      }
+    }
+  }
+  res.json(snapshot);
+});
+
+function publishStudySession(user, result, activeRoomId) {
+  if (activeRoomId) broadcastPresence();
+  broadcast({
+    type: 'session_completed',
+    userId: user.id,
+    displayName: user.display_name,
+    subjectName: result.session.subject_name,
+    durationSec: result.session.duration_sec,
+    xpEarned: result.xpEarned,
+  });
+}
+
 app.post('/api/sessions', authMiddleware, (req, res) => {
   const requestKey = req.get('Idempotency-Key');
   if (requestKey && !/^[a-zA-Z0-9_-]{16,80}$/.test(requestKey)) {
     return res.status(400).json({ error: 'Invalid study log request key.' });
   }
   const { result, repeated, activeRoomId } = saveStudySession.immediate(req, requestKey);
-  if (!repeated) {
-    if (activeRoomId) broadcastPresence();
-    broadcast({
-      type: 'session_completed',
-      userId: req.user.id,
-      displayName: req.user.display_name,
-      subjectName: result.session.subject_name,
-      durationSec: result.session.duration_sec,
-      xpEarned: result.xpEarned,
-    });
-  }
+  if (!repeated) publishStudySession(req.user, result, activeRoomId);
   res.status(repeated ? 200 : 201).json(result);
 });
 

@@ -1,13 +1,17 @@
 import { requireNativeView } from 'expo';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Linking, StyleSheet, useColorScheme, type ViewProps } from 'react-native';
+import { Linking, StyleSheet, type NativeSyntheticEvent, type ViewProps } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-const StudyPulseWeb = requireNativeView<ViewProps & { focusRequest: number }>('FocusAndroid');
+type SiteTheme = { background: string; light: boolean };
+const StudyPulseWeb = requireNativeView<ViewProps & {
+  focusRequest: number;
+  onSiteTheme: (event: NativeSyntheticEvent<SiteTheme>) => void;
+}>('FocusAndroid');
 
 export default function App() {
-  const dark = useColorScheme() === 'dark';
+  const [theme, setTheme] = useState<SiteTheme>({ background: '#111511', light: false });
   const [focusRequest, requestFocus] = useState(0);
 
   useEffect(() => {
@@ -21,9 +25,9 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={[styles.fill, { backgroundColor: dark ? '#141a16' : '#f5f7f3' }]}>
-        <StatusBar style={dark ? 'light' : 'dark'} />
-        <StudyPulseWeb style={styles.fill} focusRequest={focusRequest} />
+      <SafeAreaView style={[styles.fill, { backgroundColor: theme.background }]}>
+        <StatusBar style={theme.light ? 'dark' : 'light'} />
+        <StudyPulseWeb style={styles.fill} focusRequest={focusRequest} onSiteTheme={event => setTheme(event.nativeEvent)} />
       </SafeAreaView>
     </SafeAreaProvider>
   );
