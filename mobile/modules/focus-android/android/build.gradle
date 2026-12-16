@@ -8,6 +8,10 @@ version = '1.0.0'
 
 android {
   namespace 'tech.matinz03.studypulse.focus'
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
 }
 
 dependencies {
