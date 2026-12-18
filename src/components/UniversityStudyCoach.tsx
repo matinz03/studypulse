@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CalendarDays, Send } from 'lucide-react';
-import { ExamPhotoImport, type ExamDateRow } from './ExamPhotoImport';
+import { ExamPhotoImport } from './ExamPhotoImport';
+import { ExamCallWorkspace } from './ExamCallWorkspace';
+import type { ExamDateRow } from './examCalls';
+import type { StudyBlock as Block } from './examCallPlanner';
 import { vaultUrl, type LectureContext, type VaultFetch } from './UniversityExamWorkspace';
 
 type Message = { role: 'user' | 'assistant'; content: string; sources?: Source[] };
 type Source = { id: number; title: string; url: string };
-type Block = { id?: string; title: string; focus: string; start: number; end: number };
 type Agenda = { blocks: Block[]; goals: { title: string; subject: string; date: string }[]; topics: { title: string; missed: number }[] };
 const university = 'https://university.matinz03.tech';
 const dateText = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -89,7 +91,8 @@ export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture
   onExamDatesImported: () => Promise<void>;
 }) {
   const [agenda, setAgenda] = useState<Agenda>();
-  const [view, setView] = useState<'chat' | 'plan'>('chat');
+  const [view, setView] = useState<'chat' | 'plan' | 'calls'>('chat');
+  const [calls, setCalls] = useState<ExamDateRow[]>([]);
   const [history, setHistory] = useState<Message[]>([]);
   const [partial, setPartial] = useState('');
   const [prompt, setPrompt] = useState('');
@@ -105,6 +108,8 @@ export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture
   const [deadline, setDeadline] = useState('');
   const [draft, setDraft] = useState<Block[]>([]);
   const request = useRef<AbortController | null>(null);
+  const draftHeading = useRef<HTMLHeadingElement>(null);
+  const focusDraft = useRef(false);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const refresh = async () => setAgenda(await apiFetch(vaultUrl + '/agenda'));
   const showError = (reason: unknown) => setError(reason instanceof Error ? reason.message : 'Something went wrong.');
@@ -116,6 +121,19 @@ export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture
       .catch(reason => { if (current) showError(reason); });
     return () => { current = false; };
   }, [apiFetch, active]);
+  useEffect(() => {
+    if (!active) return;
+    let current = true;
+    apiFetch(vaultUrl + '/exam-calls').then(data => { if (current) setCalls(data.calls); })
+      .catch(reason => { if (current) showError(reason); });
+    return () => { current = false; };
+  }, [apiFetch, active]);
+  useEffect(() => {
+    if (view === 'plan' && draft.length && focusDraft.current) {
+      focusDraft.current = false;
+      draftHeading.current?.focus();
+    }
+  }, [view, draft]);
   useEffect(() => () => request.current?.abort(), []);
 
   async function send(event: FormEvent) {
@@ -193,6 +211,15 @@ export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture
     }
   }
 
+  async function saveExamCalls(rows: ExamDateRow[], open = false) {
+    setBusy(true); setError('');
+    try {
+      const result = await apiFetch(vaultUrl + '/exam-calls', { method: 'POST', body: JSON.stringify({ calls: rows }) });
+      setCalls(result.calls);
+      if (open) setView('calls');
+    } finally { setBusy(false); }
+  }
+
   async function save() {
     setBusy(true); setError(''); setNotice('');
     try {
@@ -215,10 +242,24 @@ export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture
     <div className="vault-actions">
       <button type="button" aria-pressed={view === 'chat'} disabled={busy} onClick={() => { setError(''); setView('chat'); }}>Ask University</button>
       <button type="button" aria-pressed={view === 'plan'} disabled={busy} onClick={() => { setError(''); setView('plan'); }}><CalendarDays size={16}/> Study plan</button>
+      <button type="button" aria-pressed={view === 'calls'} disabled={busy} onClick={() => { setError(''); setView('calls'); }}>Exam calls</button>
       {busy && request.current && <button type="button" onClick={() => request.current?.abort()}>Stop assistant</button>}
     </div>
     {error && <p role="alert" className="vault-notice">{error}</p>}
-    {view === 'chat' ? <>
+    {agenda && <div hidden={view !== 'calls'}>
+      <ExamCallWorkspace calls={calls} existing={agenda.blocks} disabled={busy}
+        onUpdate={row => saveExamCalls([row])}
+        onUse={path => {
+          setDraft(path.blocks);
+          setNotice(path.unconfirmed ? 'Review these study blocks. Some target calls still need booking confirmation.' : 'Review your study blocks before adding them to the agenda.');
+          focusDraft.current = true;
+          setView('plan');
+        }} />
+      {!calls.length && <div className="vault-actions">
+        <button type="button" onClick={() => setView('plan')}>Import an exam photo</button>
+      </div>}
+    </div>}
+    {view === 'chat' && <>
       {history.map((item, index) => <div key={index} className="vault-message" data-role={item.role}>
         <strong>{item.role === 'user' ? 'You' : 'University assistant'}</strong>
         <p>{item.content}</p>
@@ -231,7 +272,8 @@ export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture
         <div className="vault-actions"><button type="submit" className="vault-primary" disabled={busy || !prompt.trim()}><Send size={16}/> Send</button>
           {history.length > 0 && <button type="button" disabled={busy} onClick={() => setHistory([])}>Clear chat</button>}</div>
       </form>
-    </> : <>
+    </>}
+    <div className="vault-stack" hidden={view !== 'plan'}>
       {notice && <p role="status" className="vault-notice">{notice}</p>}
       {agenda ? <form className="vault-stack" onSubmit={plan}>
         <p className="vault-muted">Times use {zone}. The coach skips overlaps in your StudyPulse agenda. Dates, availability, and exam goals stay in StudyPulse.</p>
@@ -256,8 +298,7 @@ export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture
         <div className="vault-actions"><button type="submit" className="vault-primary" disabled={busy}>Draft study plan</button></div>
         {busy && draft.length > 0 && <p role="status">Adding coach suggestions…</p>}
       </form> : <p>Loading your agenda…</p>}
-      {agenda && <ExamPhotoImport disabled={busy} onUseDates={addExamDates} />}
-      {draft.length > 0 && <div className="vault-stack"><h4>Review draft</h4>
+      {draft.length > 0 && <div className="vault-stack"><h4 tabIndex={-1} ref={draftHeading}>Review draft</h4>
         {draft.map((block, i) => <div key={i} className="vault-question">
           <div className="vault-fields">
             <label>Title<input maxLength={100} value={block.title} disabled={busy} onChange={e => edit(i, {title: e.target.value})} /></label>
@@ -273,6 +314,7 @@ export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture
         </div>)}
         <div className="vault-actions"><button type="button" className="vault-primary" disabled={busy} onClick={() => void save()}>Save to agenda</button></div>
       </div>}
+      {agenda && <ExamPhotoImport disabled={busy} onUseDates={addExamDates} onCompare={rows => saveExamCalls(rows, true)} />}
       <div className="vault-stack"><h4>Your agenda</h4>
         {agenda && !agenda.blocks.length && <p>No study blocks scheduled yet.</p>}
         {agenda?.blocks.map(block => <div className="vault-question" key={block.id}>
@@ -284,6 +326,6 @@ export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture
           }}>Remove block</button>
         </div>)}
       </div>
-    </>}
+    </div>
   </section>;
 }

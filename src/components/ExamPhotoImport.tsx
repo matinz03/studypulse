@@ -1,63 +1,52 @@
 import { useState, type ClipboardEvent } from 'react';
 import { ImagePlus } from 'lucide-react';
+import type { Block, Worker } from 'tesseract.js';
 
-export interface ExamDateRow { title: string; date: string; time: string }
+import { callStatuses, emptyExam, isCallList, readExamDates, suggestSession, type CallStatus, type ExamDateRow } from './examCalls';
 
-const monthNames = [
-  'january jan januar gennaio', 'february feb februar febbraio', 'march mar märz maerz marzo',
-  'april apr aprile', 'may mai maggio', 'june jun juni giugno', 'july jul juli luglio',
-  'august aug agosto', 'september sep sept settembre', 'october oct oktober okt ottobre',
-  'november nov novembre', 'december dec dezember dez dicembre',
-];
-const months = new Map(monthNames.flatMap((words, index) => words.split(' ').map(word => [word, index + 1] as const)));
-const monthPattern = Array.from(months.keys()).join('|');
-const dates = new RegExp(
-  '\\b(\\d{4})-(\\d{1,2})-(\\d{1,2})\\b|\\b(\\d{1,2})([/.-])(\\d{1,2})(?:\\5(\\d{2,4}))?(?![:\\d])\\b|' +
-  '\\b(\\d{1,2})\\.?\\s+(?:di\\s+)?(' + monthPattern + ')\\.?(?:\\s+(\\d{4}))?\\b|' +
-  '\\b(' + monthPattern + ')\\.?\\s+(\\d{1,2})(?:,?\\s+(\\d{4}))?\\b', 'gi',
-);
-const timePattern = /\b([01]?\d|2[0-3]):([0-5]\d)\s*(am|pm)?\b/i;
-
-function dateValue(year: number, month: number, day: number): string {
-  const d = new Date(Date.UTC(year, month - 1, day));
-  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day
-    ? d.toISOString().slice(0, 10) : '';
+async function repairCallDates(worker: Worker, image: ImageBitmap, blocks: Block[], text: string) {
+  const { PSM } = await import('tesseract.js');
+  const repairs = blocks.flatMap(block => block.paragraphs.flatMap(paragraph => paragraph.lines.flatMap(line => {
+    const word = line.words.find(item => /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]?$/i.test(item.text));
+    if (!word || readExamDates('Course ' + line.text, false, new Date(), false).length) return [];
+    return [{ line, word }];
+  }))).slice(0, 5);
+  if (!repairs.length) return text;
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d');
+  if (!context) return text;
+  try {
+    for (const { line, word } of repairs) {
+      const month = word.text.slice(0, 3);
+      const height = line.bbox.y1 - line.bbox.y0;
+      const left = Math.max(0, word.bbox.x0 - Math.round(height * 0.3));
+      const top = Math.max(0, line.bbox.y0 - Math.round(height * 0.17));
+      const width = Math.min(image.width - left, Math.round(height * 3.4));
+      const areaHeight = Math.min(image.height - top, Math.round(height * 1.33));
+      if (width < 5 || areaHeight < 5) continue;
+      canvas.width = width * 3;
+      canvas.height = areaHeight * 3;
+      context.drawImage(image, left, top, width, areaHeight, 0, 0, canvas.width, canvas.height);
+      await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE,
+        tessedit_char_whitelist: month.toLowerCase() + month.toUpperCase() + ' 0123456789' });
+      const attempt = await worker.recognize(canvas);
+      const recognized = attempt.data.text.trim();
+      if (new RegExp('^' + month + '\\s*\\d{1,2}$', 'i').test(recognized)) {
+        text = text.replace(line.text.trim(), recognized);
+      }
+    }
+  } finally { await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT, tessedit_char_whitelist: '' }); }
+  return text;
 }
 
-export function readExamDates(text: string, monthFirst: boolean, now = new Date()): ExamDateRow[] {
-  const rows: ExamDateRow[] = [];
-  let previousTitle = '';
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
-    const matches = [...line.matchAll(dates)];
-    if (!matches.length) {
-      if (/[\p{L}]{3}/u.test(line) && !/^(?:exams?|date|time|course|subject|calendar|schedule|appelli)\s*$/i.test(line)) previousTitle = line;
-      continue;
-    }
-    const clock = line.match(timePattern);
-    const hours = clock ? (clock[3] ? Number(clock[1]) % 12 + (clock[3].toLowerCase() === 'pm' ? 12 : 0) : Number(clock[1])) : 0;
-    const time = clock ? String(hours).padStart(2, '0') + ':' + clock[2] : '';
-    const title = line.replace(dates, '').replace(timePattern, '').replace(/^[\s|:–—,;/-]+|[\s|:–—,;/-]+$/g, '').trim();
-    for (const match of matches) {
-      const [, isoYear, isoMonth, isoDay, first, , second, numericYear, dayFirst, monthName, namedYear, monthNameFirst, dayLast, lastYear] = match;
-      const day = Number(isoDay || (first ? (monthFirst ? second : first) : dayFirst || dayLast));
-      const month = isoMonth ? Number(isoMonth) : first ? Number(monthFirst ? first : second) : months.get((monthName || monthNameFirst).toLowerCase()) ?? 0;
-      const yearText = isoYear || numericYear || namedYear || lastYear;
-      const year = yearText ? Number(yearText) + (yearText.length === 2 ? 2000 : 0) : now.getFullYear();
-      let date = dateValue(year, month, day);
-      if (!yearText && date && new Date(date + 'T23:59:59') < now) date = dateValue(year + 1, month, day);
-      const name = (/[\p{L}]{3}/u.test(title) ? title : previousTitle).slice(0, 60);
-      if (date && !rows.some(row => row.date === date && row.title === name && row.time === time)) rows.push({ title: name, date, time });
-      if (rows.length >= 12) return rows;
-    }
-    previousTitle = '';
-  }
-  return rows;
-}
-
-export function ExamPhotoImport({ disabled, onUseDates }: { disabled: boolean; onUseDates: (rows: ExamDateRow[]) => Promise<void> }) {
+export function ExamPhotoImport({ disabled, onUseDates, onCompare }: {
+  disabled: boolean;
+  onUseDates: (rows: ExamDateRow[]) => Promise<void>;
+  onCompare: (rows: ExamDateRow[]) => Promise<void>;
+}) {
   const [rows, setRows] = useState<ExamDateRow[]>([]);
   const [monthFirst, setMonthFirst] = useState(false);
+  const [calls, setCalls] = useState(false);
   const [working, setWorking] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -75,10 +64,30 @@ export function ExamPhotoImport({ disabled, onUseDates }: { disabled: boolean; o
       const worker = await createWorker('eng', 1, { workerPath });
       try {
         setStatus('Reading dates from this image…');
-        const result = await worker.recognize(file);
-        const found = readExamDates(result.data.text, monthFirst);
-        setRows(found.length ? found : [{ title: '', date: '', time: '' }]);
-        setStatus(found.length ? 'Review the course names, dates, and times before saving.' : 'No dates could be read confidently. Try a clearer crop or enter a date below.');
+        const result = await worker.recognize(file, {}, { text: true, blocks: true });
+        const text = result.data.text;
+        const callList = isCallList(text);
+        let found = readExamDates(text, monthFirst);
+        if (callList) {
+          const image = await createImageBitmap(file).catch(() => undefined);
+          if (image) {
+            try {
+              const repaired = await repairCallDates(worker, image, result.data.blocks ?? [], text);
+              found = readExamDates(repaired, monthFirst);
+              const left = Math.round(image.width * 0.16);
+              const width = Math.round(image.width * 0.57);
+              const column = await worker.recognize(file, { rectangle: { left, top: 0, width, height: image.height } });
+              const recognizedCourses = new Set(found.map(row => row.title));
+              found.push(...readExamDates(column.data.text, monthFirst, new Date(), true)
+                .filter(row => !recognizedCourses.has(row.title)));
+            } catch {
+              // Keep the full-image result if the second OCR pass cannot run.
+            } finally { image.close(); }
+          }
+        }
+        setCalls(callList);
+        setRows(found.length ? suggestSession(found.slice(0, 24)) : [emptyExam()]);
+        setStatus(found.length ? 'Check the extracted course names, dates, and booking status.' : 'No dates could be read confidently. Try a clearer crop or enter a date below.');
       } finally { await worker.terminate(); }
     } catch { setError('Couldn’t read this image. Try a clear PNG or JPEG screenshot, or enter dates manually.'); }
     finally { setWorking(false); }
@@ -92,6 +101,19 @@ export function ExamPhotoImport({ disabled, onUseDates }: { disabled: boolean; o
   function patch(index: number, value: Partial<ExamDateRow>) {
     setRows(current => current.map((row, i) => i === index ? { ...row, ...value } : row));
   }
+  const eligible = rows.filter(row => row.inSession);
+  const review = async (compare: boolean) => {
+    setError('');
+    try {
+      if (compare) await onCompare(rows);
+      else {
+        await onUseDates(eligible);
+        setRows([]);
+        setStatus('Exam dates saved to your StudyPulse account.');
+      }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Couldn’t save the exam dates.'); }
+  };
+
   return <section className="vault-question" aria-labelledby="exam-photo-title" onPaste={paste}>
     <h4 id="exam-photo-title"><ImagePlus size={17} aria-hidden="true" /> Import exam dates</h4>
     <p>Paste a screenshot here or choose a photo. Text recognition runs on this device.</p>
@@ -106,27 +128,39 @@ export function ExamPhotoImport({ disabled, onUseDates }: { disabled: boolean; o
     <textarea aria-label="Paste an exam screenshot" placeholder="Tap here and paste a screenshot" rows={2}
       disabled={working || disabled} value="" onChange={event => {
         const found = readExamDates(event.target.value, monthFirst);
-        if (found.length) { setRows(found); setStatus('Review the extracted exam dates before saving.'); }
+        if (found.length) {
+          setCalls(isCallList(event.target.value));
+          setRows(suggestSession(found));
+          setStatus('Review the extracted exam dates before saving.');
+        }
       }} />
     {status && <p role="status">{status}</p>}
     {error && <p role="alert">{error}</p>}
     {rows.length > 0 && <p>For dates without a year, the next matching date was suggested. Check each date against the original.</p>}
-    {rows.map((row, i) => <fieldset className="vault-fields" key={i} disabled={disabled || working}>
+    {calls && rows.some(row => row.status === 'Booked') && <p>Calls for booked courses start in the current plan. Change the session for any row before comparing.</p>}
+    {rows.map((row, i) => <fieldset className="vault-fields exam-import-row" key={i} disabled={disabled || working}>
       <legend>Exam {i + 1}</legend>
       <label>Course<input maxLength={60} value={row.title} onChange={event => patch(i, { title: event.target.value })} /></label>
       <label>Exam date<input type="date" value={row.date} onChange={event => patch(i, { date: event.target.value })} /></label>
       <label>Time (optional)<input type="time" value={row.time} onChange={event => patch(i, { time: event.target.value })} /></label>
+      <label>Booking status<select value={row.status} onChange={event => patch(i, { status: event.target.value as CallStatus })}>
+        {callStatuses.map(status => <option key={status}>{status}</option>)}
+      </select></label>
+      <label>Exam session<select value={row.inSession ? 'current' : 'later'}
+        onChange={event => patch(i, { inSession: event.target.value === 'current' })}>
+        <option value="current">Current plan</option><option value="later">Later session</option>
+      </select></label>
       <button type="button" onClick={() => setRows(current => current.filter((_, n) => n !== i))}>Remove exam</button>
     </fieldset>)}
     <div className="vault-actions">
-      <button type="button" disabled={disabled || working || rows.length >= 12}
-        onClick={() => setRows(current => [...current, { title: '', date: '', time: '' }])}>Add a date manually</button>
-      {rows.length > 0 && <button className="vault-primary" type="button" disabled={disabled || working || rows.some(row => !row.title.trim() || !row.date)}
-        onClick={async () => {
-          setError('');
-          try { await onUseDates(rows); setRows([]); setStatus('Exam dates saved to your StudyPulse account.'); }
-          catch (reason) { setError(reason instanceof Error ? reason.message : 'Couldn’t save the exam dates.'); }
-        }}>Save dates and draft plan</button>}
+      <button type="button" disabled={disabled || working || rows.length >= 24}
+        onClick={() => setRows(current => [...current, emptyExam()])}>Add a date manually</button>
+      {rows.length > 0 && <button className="vault-primary" type="button"
+        disabled={disabled || working || rows.some(row => !row.title.trim() || !row.date)}
+        onClick={() => void review(true)}>Save and compare exam calls</button>}
+      {eligible.length > 0 && eligible.length <= 12 && <button type="button"
+        disabled={disabled || working || eligible.some(row => !row.title.trim() || !row.date)}
+        onClick={() => void review(false)}>Save dates and draft single-exam plan</button>}
     </div>
   </section>;
 }

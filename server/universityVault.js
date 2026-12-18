@@ -90,6 +90,12 @@ export function mountUniversityVault(app, auth, db) {
       title TEXT NOT NULL, focus TEXT NOT NULL, start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS university_study_agenda ON university_study_blocks(user_id, start_ms);
+    CREATE TABLE IF NOT EXISTS university_exam_calls (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL COLLATE NOCASE, date TEXT NOT NULL, time TEXT NOT NULL,
+      status TEXT NOT NULL, in_session INTEGER NOT NULL,
+      PRIMARY KEY (user_id, title, date, time)
+    );
   `);
 
   const base = '/api/university/vault';
@@ -262,6 +268,35 @@ export function mountUniversityVault(app, auth, db) {
     res.json({ ok: true });
   });
 
+  const examCalls = db.prepare(`SELECT title, date, time, status, in_session FROM university_exam_calls
+    WHERE user_id = ? ORDER BY date DESC LIMIT 150`);
+  const upsertCall = db.prepare(`INSERT INTO university_exam_calls (user_id, title, date, time, status, in_session)
+    VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, title, date, time) DO UPDATE SET
+    status=excluded.status, in_session=excluded.in_session`);
+  const readCalls = userId => examCalls.all(userId).map(({ in_session, ...call }) => ({ ...call, inSession: Boolean(in_session) }));
+  const saveCalls = db.transaction((userId, calls) => {
+    for (const { title, date, time, status, inSession } of calls) upsertCall.run(userId, title, date, time, status, Number(inSession));
+  });
+  app.get(base + '/exam-calls', auth, (req, res) => res.json({ calls: readCalls(req.user.id) }));
+  app.post(base + '/exam-calls', auth, (req, res) => {
+    const calls = req.body?.calls;
+    if (!Array.isArray(calls) || !calls.length || calls.length > 24) {
+      return res.status(400).json({ error: 'Review up to 24 calls before saving.' });
+    }
+    const valid = calls.every(call => {
+      if (typeof call?.title !== 'string' || !call.title.trim() || call.title.trim().length > 60 ||
+          typeof call.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(call.date) ||
+          typeof call.time !== 'string' || (call.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(call.time)) ||
+          !['Unknown', 'Booked', 'Available', 'Requestable', 'Unavailable'].includes(call.status) ||
+          typeof call.inSession !== 'boolean') return false;
+      const day = new Date(call.date + 'T00:00:00Z');
+      return Number.isFinite(day.valueOf()) && day.toISOString().slice(0, 10) === call.date;
+    });
+    if (!valid) return res.status(400).json({ error: 'Check the title, date, time, and booking status on each call.' });
+    saveCalls.immediate(req.user.id, calls.map(call => ({ ...call, title: call.title.trim() })));
+    res.json({ calls: readCalls(req.user.id) });
+  });
+
   const save = db.transaction((userId, blocks) => {
     const has = db.prepare('SELECT 1 FROM university_study_blocks WHERE id=? AND user_id=?');
     const overlap = db.prepare('SELECT 1 FROM university_study_blocks WHERE user_id=? AND start_ms<? AND end_ms>?');
@@ -276,7 +311,7 @@ export function mountUniversityVault(app, auth, db) {
   class StudyBlockConflict extends Error {}
   app.post(base + '/agenda', auth, (req, res) => {
     const items = req.body?.blocks;
-    if (!Array.isArray(items) || !items.length || items.length > 14) return res.status(400).json({ error: 'Choose up to 14 study blocks.' });
+    if (!Array.isArray(items) || !items.length || items.length > 40) return res.status(400).json({ error: 'Choose up to 40 study blocks.' });
     const blocks = items.map(cleanBlock);
     if (blocks.some(block => !block)) return res.status(400).json({ error: 'Check the title, date, and length of each block.' });
     try { save.immediate(req.user.id, blocks); }
