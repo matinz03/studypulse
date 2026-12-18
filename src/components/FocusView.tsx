@@ -1108,7 +1108,7 @@ export function FocusView({
 
       <div className="studio-panel focus-study-links" role="group" aria-label="Study tools">
         <button type="button" onClick={onOpenVault}><BookOpen size={18} aria-hidden="true" />
-          <span><strong>University Vault</strong><small>Lectures, exams and flashcards</small></span>
+          <span><strong>University Vault</strong><small>Lectures, exams and notes</small></span>
         </button>
         <button type="button" onClick={onOpenCoach}><Sparkles size={18} aria-hidden="true" />
           <span><strong>Study Coach</strong><small>Questions and study plans</small></span>

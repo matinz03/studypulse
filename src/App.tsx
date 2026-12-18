@@ -1525,47 +1525,6 @@ export function App() {
     pushToast('Synced 4 Politecnico di Torino courses! 🎓');
   }
 
-  async function handleReviewFlashcard(cardId: number, grade?: number, selectedIndex?: number) {
-    const res = await apiFetch('/api/university/review', {
-      method: 'POST',
-      body: JSON.stringify({ cardId, grade, selectedIndex }),
-    });
-    await refreshBootstrap();
-    pushToast(res.isCorrect ? `+${res.xpGain} XP & +5✦ · FSRS scheduled!` : `Reviewed (+${res.xpGain} XP) — scheduled soon!`);
-    return res;
-  }
-
-  async function handleCreateFlashcards(payload: {
-    subjectName: string;
-    courseKey: string;
-    front?: string;
-    back?: string;
-    markdownText?: string;
-  }) {
-    const res = await apiFetch('/api/university/flashcards', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-    await refreshBootstrap();
-    pushToast(`Saved ${res.created?.length || 1} flashcard(s) to FSRS vault! 🗂️`);
-  }
-
-  async function handleCompleteMockExam(results: Array<{ cardId: number; isCorrect: boolean }>) {
-    const res = await apiFetch('/api/university/exam-complete', {
-      method: 'POST',
-      body: JSON.stringify({ results }),
-    });
-    await refreshBootstrap();
-    pushToast(
-      `Mock Exam ${res.scorePct}% (${res.correctCount}/${res.totalCount}) · +${res.xpEarned} XP, +${res.coinsEarned}🪙!`
-    );
-    return {
-      xpEarned: Number(res.xpEarned || 0),
-      coinsEarned: Number(res.coinsEarned || 0),
-      shardsEarned: Number(res.shardsEarned || 0),
-    };
-  }
-
   async function handleSaveStudyNote(payload: { id?: number; subjectName: string; title: string; contentMd: string }) {
     await apiFetch('/api/university/notes', {
       method: 'POST',
@@ -2047,9 +2006,8 @@ export function App() {
                 <Suspense fallback={(tab === 'vault' || tab === 'coach') ? <TabSkeleton /> : null}>
                   {studyPages.vault && <div hidden={tab !== 'vault'}>
                     <UniversityVaultPanel university={data.university} apiFetch={apiFetch}
-                      subjectBreakdown={data.subjectBreakdown} coins={user.coins}
-                      onSyncSubjects={handleSyncUniversitySubjects} onReviewCard={handleReviewFlashcard}
-                      onCreateFlashcards={handleCreateFlashcards} onCompleteMockExam={handleCompleteMockExam}
+                      subjectBreakdown={data.subjectBreakdown}
+                      onSyncSubjects={handleSyncUniversitySubjects}
                       onSaveNote={handleSaveStudyNote} onDeleteNote={handleDeleteStudyNote} onSaveExamGoal={handleSaveExamGoal}
                       onLectureContext={setLectureContext} onOpenCoach={() => setTab('coach')} />
                   </div>}
