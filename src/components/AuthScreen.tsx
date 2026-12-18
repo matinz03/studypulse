@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { AudioLines, ArrowRight, Palette } from 'lucide-react';
+import { AudioLines, ArrowRight, Download, Palette } from 'lucide-react';
 import { User } from '../types';
 import { ThemeId, getThemeMeta } from '../themes';
 
@@ -207,6 +207,10 @@ export function AuthScreen({ onSuccess, themeId, onOpenThemeModal }: AuthScreenP
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </motion.button>
           </form>
+          <a className="studio-android-download" href="/android/">
+            <Download size={16} aria-hidden="true" />
+            Download for Android
+          </a>
         </section>
       </div>
     </main>

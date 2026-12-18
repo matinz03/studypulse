@@ -2752,7 +2752,7 @@ app.patch('/api/profile', authMiddleware, (req, res) => {
 // Serve static Vite build in production
 if (fs.existsSync(DIST_DIR)) {
   app.use((req, res, next) => {
-    if (req.path === '/' || req.path.endsWith('.html') || req.path === '/sw.js' || req.path === '/manifest.webmanifest') {
+    if (req.path === '/' || req.path === '/android/' || req.path.endsWith('.html') || req.path === '/sw.js' || req.path === '/manifest.webmanifest') {
       res.setHeader('Cache-Control', 'no-cache');
     }
     next();

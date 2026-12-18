@@ -1065,6 +1065,19 @@ html {
   justify-self: stretch;
 }
 
+.studio-android-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: fit-content;
+  min-height: 44px;
+  margin-top: 0.5rem;
+  color: var(--sp-text-primary, currentColor);
+  font-size: 0.875rem;
+  text-underline-offset: 0.25em;
+  text-decoration: underline;
+}
+
 .studio-section-heading {
   display: flex;
   align-items: center;

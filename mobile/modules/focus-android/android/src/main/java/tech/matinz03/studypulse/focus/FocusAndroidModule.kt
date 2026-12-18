@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.view.WindowCompat
 import androidx.webkit.JavaScriptReplyProxy
 import expo.modules.kotlin.viewevent.EventDispatcher
@@ -37,6 +38,12 @@ private const val SITE_HOST = "v2.study.matinz03.tech"
 class FocusAndroidModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("FocusAndroid")
+    Function("getInstalledVersionCode") {
+      val context = requireNotNull(appContext.reactContext)
+      @Suppress("DEPRECATION")
+      val info = context.packageManager.getPackageInfo(context.packageName, 0)
+      PackageInfoCompat.getLongVersionCode(info).toDouble()
+    }
     View(StudyPulseWebView::class) {
       Events("onSiteTheme")
       Prop("focusRequest") { view: StudyPulseWebView, request: Int ->
