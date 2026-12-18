@@ -19,6 +19,8 @@ import {
   Palette,
   Swords,
   Lock,
+  BookOpen,
+  Sparkles,
 } from 'lucide-react';
 import { FloatingTimer } from './components/FloatingTimer';
 import { AuthScreen } from './components/AuthScreen';
@@ -26,6 +28,16 @@ import { FocusView, formatClock } from './components/FocusView';
 import { SessionCompleteModal } from './components/SessionCompleteModal';
 import { subjectSubcategories } from './components/SubcategoryInput';
 import { ThemeSelectorModal } from './components/ThemeSelectorModal';
+
+import type { LectureContext } from './components/UniversityExamWorkspace';
+
+const UniversityVaultPanel = lazy(() => import('./components/UniversityVaultPanel').then(m => ({ default: m.UniversityVaultPanel })));
+const UniversityStudyCoach = lazy(() => import('./components/UniversityStudyCoach').then(m => ({ default: m.UniversityStudyCoach })));
+
+function studyRoute() {
+  const hash = window.location.hash;
+  return hash === '#/vault' ? 'vault' : hash === '#/coach' ? 'coach' : 'focus';
+}
 
 const EclipseView = lazy(() => import('./components/EclipseView').then((m) => ({ default: m.EclipseView })));
 const RoomsView = lazy(() => import('./components/RoomsView').then((m) => ({ default: m.RoomsView })));
@@ -204,7 +216,25 @@ export function App() {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
   const [data, setData] = useState<BootstrapData | null>(null);
   const [loading, setLoading] = useState(Boolean(token));
-  const [tab, setTab] = useState<TabKey>('focus');
+  const [tab, setCurrentTab] = useState<TabKey>(studyRoute);
+  const [studyPages, setStudyPages] = useState(() => ({ vault: studyRoute() === 'vault', coach: studyRoute() === 'coach' }));
+  const [lectureContext, setLectureContext] = useState<LectureContext>();
+  const setTab = useCallback((next: TabKey) => {
+    const study = next === 'vault' || next === 'coach';
+    if (study) setStudyPages(current => current[next] ? current : { ...current, [next]: true });
+    const location = window.location;
+    const hash = study ? '#/' + next : '';
+    if (location.hash !== hash && (study || /^#\/(vault|coach)$/.test(location.hash))) {
+      window.history.pushState(null, '', location.pathname + location.search + hash);
+    }
+    setCurrentTab(next);
+  }, []);
+
+  useEffect(() => {
+    const restore = () => setTab(studyRoute());
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
+  }, [setTab]);
   const [themeId, setThemeId] = useState<ThemeId>(() => {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
     return isValidThemeId(saved) ? saved : 'sage-dark';
@@ -957,6 +987,9 @@ export function App() {
   }
 
   function handleLogout() {
+    setLectureContext(undefined);
+    setStudyPages({ vault: false, coach: false });
+    setTab('focus');
     androidTimerId.current = undefined;
     androidControl.current = null;
     soundEngine.stop();
@@ -1842,6 +1875,8 @@ export function App() {
     icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
   }[] = [
     { key: 'focus', label: 'Focus', title: 'Focus studio', icon: Timer },
+    { key: 'vault', label: 'Vault', title: 'University Vault', icon: BookOpen },
+    { key: 'coach', label: 'Study Coach', title: 'Study Coach', icon: Sparkles },
     { key: 'quest', label: 'Quest', title: 'Quest', icon: Swords },
     { key: 'rooms', label: 'Rooms', title: 'Study rooms', icon: Users },
     { key: 'compete', label: 'Compete', title: 'Competition', icon: Trophy },
@@ -1899,7 +1934,7 @@ export function App() {
               type="button"
               aria-current={tab === key ? 'page' : undefined}
               onClick={() => setTab(key)}
-              className="studio-nav-item"
+              className={'studio-nav-item' + (key === 'vault' || key === 'coach' ? ' studio-desktop-study-nav' : '')}
             >
               <Icon aria-hidden={true} />
               <span>{label}</span>
@@ -1931,6 +1966,10 @@ export function App() {
             <span>{currentPage.label}</span>
           </div>
           <div className="studio-toolbar">
+            <button type="button" className="studio-icon-button studio-mobile-vault"
+              aria-label="Open University Vault" title="University Vault" onClick={() => setTab('vault')}>
+              <BookOpen size={17} aria-hidden="true" />
+            </button>
             {showMiniTimer && (
               <div className="studio-mini-timer">
                 <button type="button" onClick={() => setTab('focus')} aria-label={`Back to timer, ${miniTimer}`}>
@@ -1992,8 +2031,36 @@ export function App() {
               </button>
             )}
           </div>
+          {(tab === 'vault' || tab === 'coach') && (
+            <nav className="study-page-nav" aria-label="University workspace">
+              <button type="button" aria-current={tab === 'vault' ? 'page' : undefined} onClick={() => setTab('vault')}>
+                <BookOpen size={17} aria-hidden="true" /> University Vault
+              </button>
+              <button type="button" aria-current={tab === 'coach' ? 'page' : undefined} onClick={() => setTab('coach')}>
+                <Sparkles size={17} aria-hidden="true" /> Study Coach
+              </button>
+            </nav>
+          )}
           <div className="studio-content">
             <div className="studio-primary">
+              {data.university && (studyPages.vault || studyPages.coach) && (
+                <Suspense fallback={(tab === 'vault' || tab === 'coach') ? <TabSkeleton /> : null}>
+                  {studyPages.vault && <div hidden={tab !== 'vault'}>
+                    <UniversityVaultPanel university={data.university} apiFetch={apiFetch}
+                      subjectBreakdown={data.subjectBreakdown} coins={user.coins}
+                      onSyncSubjects={handleSyncUniversitySubjects} onReviewCard={handleReviewFlashcard}
+                      onCreateFlashcards={handleCreateFlashcards} onCompleteMockExam={handleCompleteMockExam}
+                      onSaveNote={handleSaveStudyNote} onDeleteNote={handleDeleteStudyNote} onSaveExamGoal={handleSaveExamGoal}
+                      onLectureContext={setLectureContext} onOpenCoach={() => setTab('coach')} />
+                  </div>}
+                  {studyPages.coach && <div hidden={tab !== 'coach'}>
+                    <UniversityStudyCoach apiFetch={apiFetch} active={tab === 'coach'}
+                      lecture={lectureContext} onClearLecture={() => setLectureContext(undefined)}
+                      onOpenVault={() => setTab('vault')} onExamDatesImported={refreshBootstrap} />
+                  </div>}
+                </Suspense>
+              )}
+
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={tab}
@@ -2040,16 +2107,9 @@ export function App() {
                     wagerCoins={wagerCoins}
                     onChangeWagerCoins={setWagerCoins}
                     userCoins={user.coins}
-                    university={data.university}
-                    universityFetch={apiFetch}
                     subjectBreakdown={data.subjectBreakdown}
-                    onSyncUniversitySubjects={handleSyncUniversitySubjects}
-                    onReviewFlashcard={handleReviewFlashcard}
-                    onCreateFlashcards={handleCreateFlashcards}
-                    onCompleteMockExam={handleCompleteMockExam}
-                    onSaveStudyNote={handleSaveStudyNote}
-                    onDeleteStudyNote={handleDeleteStudyNote}
-                    onSaveExamGoal={handleSaveExamGoal}
+                    onOpenVault={() => setTab('vault')}
+                    onOpenCoach={() => setTab('coach')}
                     currentRoom={currentRoom}
                     onGoToRooms={() => setTab('rooms')}
                     todayMins={user.todayMins}

@@ -2752,7 +2752,7 @@ app.patch('/api/profile', authMiddleware, (req, res) => {
 // Serve static Vite build in production
 if (fs.existsSync(DIST_DIR)) {
   app.use((req, res, next) => {
-    if (req.path === '/sw.js' || req.path === '/manifest.webmanifest') {
+    if (req.path === '/' || req.path.endsWith('.html') || req.path === '/sw.js' || req.path === '/manifest.webmanifest') {
       res.setHeader('Cache-Control', 'no-cache');
     }
     next();
@@ -2760,6 +2760,7 @@ if (fs.existsSync(DIST_DIR)) {
   app.use(express.static(DIST_DIR, { maxAge: '1h' }));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api/') || req.path.startsWith('/ws')) return next();
+    res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(DIST_DIR, 'index.html'));
   });
 }

@@ -23,7 +23,6 @@ import {
   Sliders,
   Coins,
   BookOpen,
-  Layers,
   ChevronDown,
   Cloud,
   CloudOff,
@@ -37,10 +36,8 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { FocusSpirit, getSpiritStage } from './FocusSpirit';
-import { UniversityVaultPanel } from './UniversityVaultPanel';
-import type { VaultFetch } from './UniversityExamWorkspace';
 import { SubjectManagerModal, SUBJECT_PALETTE_12 } from './SubjectManagerModal';
-import { ActiveTimerState, Room, ShadowSlaveState, StudyTask, Subject, SubjectStat, TimerMode, UniversityData } from '../types';
+import { ActiveTimerState, Room, ShadowSlaveState, StudyTask, Subject, SubjectStat, TimerMode } from '../types';
 import { ThemeId, getThemeMeta, resolveAccent, readableThemeColor } from '../themes';
 import { SAVED_MIX_PRESETS, SoundPreset, TrackKey } from '../utils/soundEngine';
 
@@ -81,37 +78,9 @@ interface FocusViewProps {
   wagerCoins?: number;
   onChangeWagerCoins?: (coins: number) => void;
   userCoins?: number;
-  university?: UniversityData;
-  universityFetch?: VaultFetch;
   subjectBreakdown?: SubjectStat[];
-  onSyncUniversitySubjects?: () => Promise<void>;
-  onReviewFlashcard?: (cardId: number, grade?: number, selectedIndex?: number) => Promise<{ isCorrect?: boolean } | void>;
-  onCreateFlashcards?: (payload: {
-    subjectName: string;
-    courseKey: string;
-    front?: string;
-    back?: string;
-    markdownText?: string;
-  }) => Promise<void>;
-  onCompleteMockExam?: (results: Array<{ cardId: number; isCorrect: boolean }>) => Promise<{
-    xpEarned: number;
-    coinsEarned: number;
-    shardsEarned: number;
-  } | void>;
-  onSaveStudyNote?: (payload: {
-    id?: number;
-    subjectName: string;
-    title: string;
-    contentMd: string;
-  }) => Promise<void>;
-  onDeleteStudyNote?: (id: number) => Promise<void>;
-  onSaveExamGoal?: (payload: {
-    courseKey: string;
-    subjectName: string;
-    examTitle: string;
-    examDate: string;
-    targetHours: number;
-  }) => Promise<void>;
+  onOpenVault: () => void;
+  onOpenCoach: () => void;
   currentRoom: Room | undefined;
   onGoToRooms: () => void;
   todayMins: number;
@@ -209,16 +178,9 @@ export function FocusView({
   wagerCoins = 0,
   onChangeWagerCoins,
   userCoins = 0,
-  university,
-  universityFetch,
   subjectBreakdown = [],
-  onSyncUniversitySubjects,
-  onReviewFlashcard,
-  onCreateFlashcards,
-  onCompleteMockExam,
-  onSaveStudyNote,
-  onDeleteStudyNote,
-  onSaveExamGoal,
+  onOpenVault,
+  onOpenCoach,
   currentRoom,
   onGoToRooms,
   todayMins,
@@ -263,8 +225,6 @@ export function FocusView({
   const [savingTask, setSavingTask] = useState(false);
   const [showMixer, setShowMixer] = useState(false);
 
-  // Workbench switcher: 'vault' | 'tasks' | 'both'
-  const [workbenchTab, setWorkbenchTab] = useState<'vault' | 'tasks' | 'both'>('vault');
 
   const themeMeta = getThemeMeta(themeId);
   const resolvedSubAccent = resolveAccent(activeSubject?.color, themeId);
@@ -1146,60 +1106,20 @@ export function FocusView({
         )}
       </div>
 
-      {/* 3. SEGMENTED FOCUS WORKBENCH (University Vault vs. Study Task Queue) */}
-      <div className="studio-panel focus-workbench-tabs" role="group" aria-label="Study tools">
-        <button
-          type="button"
-          onClick={() => setWorkbenchTab('vault')}
-          aria-pressed={workbenchTab === 'vault'}
-          className={`py-2 px-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition ${
-            workbenchTab === 'vault' ? 'sp-tab-active text-white' : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <BookOpen className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate">University vault</span>
-          {university && (
-            <span className="px-1.5 py-0.5 rounded-full sp-badge text-[9.5px] font-mono-num">
-              {university.dueCount}
-            </span>
-          )}
+      <div className="studio-panel focus-study-links" role="group" aria-label="Study tools">
+        <button type="button" onClick={onOpenVault}><BookOpen size={18} aria-hidden="true" />
+          <span><strong>University Vault</strong><small>Lectures, exams and flashcards</small></span>
         </button>
-
-        <button
-          type="button"
-          onClick={() => setWorkbenchTab('tasks')}
-          aria-pressed={workbenchTab === 'tasks'}
-          className={`py-2 px-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition ${
-            workbenchTab === 'tasks' ? 'sp-tab-active text-white' : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <ListTodo className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate">Tasks</span>
-          <span className="px-1.5 py-0.5 rounded-full sp-badge text-[9.5px] font-mono-num">
-            {pendingTaskCount}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setWorkbenchTab('both')}
-          aria-pressed={workbenchTab === 'both'}
-          className={`py-2 px-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition ${
-            workbenchTab === 'both' ? 'sp-tab-active text-white' : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <Layers className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate">Both</span>
+        <button type="button" onClick={onOpenCoach}><Sparkles size={18} aria-hidden="true" />
+          <span><strong>Study Coach</strong><small>Questions and study plans</small></span>
         </button>
       </div>
 
-      {/* Study Task Queue & Planner (Shown when 'tasks' or 'both' is active) */}
-      {(workbenchTab === 'tasks' || workbenchTab === 'both') && (
         <div className="glass-card rounded-3xl p-4 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-extrabold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
               <ListTodo className="w-3.5 h-3.5 opacity-80" />
-              Study Task Queue
+              Study Task Queue · {pendingTaskCount} open
             </span>
             <button
               type="button"
@@ -1305,31 +1225,6 @@ export function FocusView({
             })}
           </div>
         </div>
-      )}
-
-      {/* University Vault & Active Learning Hub (Shown when 'vault' or 'both' is active) */}
-      {(workbenchTab === 'vault' || workbenchTab === 'both') &&
-        university &&
-        onSyncUniversitySubjects &&
-        onReviewFlashcard &&
-        onCreateFlashcards &&
-        onSaveStudyNote &&
-        onDeleteStudyNote &&
-        onSaveExamGoal && (
-          <UniversityVaultPanel
-            university={university}
-            apiFetch={universityFetch}
-            subjectBreakdown={subjectBreakdown}
-            coins={userCoins}
-            onSyncSubjects={onSyncUniversitySubjects}
-            onReviewCard={onReviewFlashcard}
-            onCreateFlashcards={onCreateFlashcards}
-            onCompleteMockExam={onCompleteMockExam}
-            onSaveNote={onSaveStudyNote}
-            onDeleteNote={onDeleteStudyNote}
-            onSaveExamGoal={onSaveExamGoal}
-          />
-        )}
 
       <AnimatePresence>
         {manageSubjects && onDeleteSubject && (

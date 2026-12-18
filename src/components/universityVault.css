@@ -29,6 +29,11 @@
 .vault-fields { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); }
 .vault-section label { display:grid; gap:4px; min-width:0; font-size:.875rem; }
 .vault-section label.vault-check { display:flex; align-items:center; min-height:44px; gap:9px; }
-.vault-section input:not([type=checkbox]), .vault-section textarea { width:100%; max-width:100%; min-width:0;
+.vault-section input:not([type=checkbox]), .vault-section textarea, .vault-section select { width:100%; max-width:100%; min-width:0;
   min-height:44px; padding:8px; border-radius:8px; background:var(--studio-raised); color:inherit;
   border:1px solid var(--studio-border); font-size:16px; }
+.vault-section fieldset { min-width:0; border-top:1px solid var(--studio-border); padding-top:8px; }
+.vault-section legend { font-weight:650; }
+.vault-section h4 svg { display:inline-block; vertical-align:middle; margin-right:4px; }
+.study-context { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; }
+.study-context strong { display:block; }

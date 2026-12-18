@@ -1,4 +1,4 @@
-export type TabKey = 'focus' | 'quest' | 'rooms' | 'compete' | 'feed' | 'me';
+export type TabKey = 'focus' | 'quest' | 'rooms' | 'compete' | 'feed' | 'me' | 'vault' | 'coach';
 export type TimerMode = 'pomodoro' | 'deep' | 'custom' | 'stopwatch' | 'sprint' | 'break';
 export type ShopTier = 'daily' | 'weekly' | 'monthly' | 'permanent';
 export type ItemRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic';

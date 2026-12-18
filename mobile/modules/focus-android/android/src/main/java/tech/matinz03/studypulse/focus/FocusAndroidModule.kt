@@ -7,10 +7,17 @@ import android.net.Uri
 import android.graphics.Color
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
 import androidx.webkit.JavaScriptReplyProxy
 import expo.modules.kotlin.viewevent.EventDispatcher
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -22,6 +29,8 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.views.ExpoView
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.util.UUID
 
 private const val SITE_HOST = "v2.study.matinz03.tech"
 
@@ -47,6 +56,9 @@ class StudyPulseWebView(context: Context, appContext: AppContext) : ExpoView(con
   private val preferences = context.getSharedPreferences("focus_alert_preferences", Context.MODE_PRIVATE)
   private val activity get() = appContext.currentActivity
   private var focusPending = false
+  private var photoPicker: ActivityResultLauncher<PickVisualMediaRequest>? = null
+  private var photoResult: ValueCallback<Array<Uri>>? = null
+  @Volatile private var selectedPhoto: Uri? = null
 
   init {
     web.setBackgroundColor(Color.rgb(17, 21, 17))
@@ -54,10 +66,17 @@ class StudyPulseWebView(context: Context, appContext: AppContext) : ExpoView(con
       javaScriptEnabled = true
       domStorageEnabled = true
       allowFileAccess = false
-      allowContentAccess = false
+      allowContentAccess = true
       mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
     }
     web.webViewClient = object : WebViewClient() {
+      override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+        if (request.url.scheme == "content" && request.url != selectedPhoto) {
+          return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(byteArrayOf()))
+        }
+        return null
+      }
+
       override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         if (!request.isForMainFrame || isStudyPulse(request.url)) return false
         if (request.url.scheme == "https") {
@@ -68,6 +87,41 @@ class StudyPulseWebView(context: Context, appContext: AppContext) : ExpoView(con
 
       override fun onPageFinished(view: WebView, url: String) {
         if (focusPending && isStudyPulse(Uri.parse(url))) openFocus()
+      }
+    }
+    web.webChromeClient = object : WebChromeClient() {
+      override fun onShowFileChooser(
+        view: WebView,
+        callback: ValueCallback<Array<Uri>>,
+        params: FileChooserParams,
+      ): Boolean {
+        val trusted = view.url?.let { isStudyPulse(Uri.parse(it)) } == true
+        val host = activity as? ComponentActivity
+        if (!trusted || host == null || params.mode != FileChooserParams.MODE_OPEN ||
+            params.acceptTypes.none { it.startsWith("image/") } || photoResult != null) {
+          callback.onReceiveValue(null)
+          return true
+        }
+        photoResult = callback
+        try {
+          if (photoPicker == null) {
+            photoPicker = host.activityResultRegistry.register(
+              "studypulse-photo-" + UUID.randomUUID(),
+              ActivityResultContracts.PickVisualMedia(),
+            ) { uri ->
+              val stillTrusted = web.url?.let { isStudyPulse(Uri.parse(it)) } == true
+              val photo = uri?.takeIf { stillTrusted && it.scheme == "content" }
+              selectedPhoto = photo
+              photoResult?.onReceiveValue(photo?.let { arrayOf(it) })
+              photoResult = null
+            }
+          }
+          photoPicker?.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        } catch (_: RuntimeException) {
+          photoResult?.onReceiveValue(null)
+          photoResult = null
+        }
+        return true
       }
     }
     if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
@@ -96,7 +150,7 @@ class StudyPulseWebView(context: Context, appContext: AppContext) : ExpoView(con
       }
     }
     addView(web, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-    web.loadUrl(SITE_ORIGIN)
+    web.loadUrl(SITE_ORIGIN, mapOf("Cache-Control" to "no-cache"))
   }
 
   private fun isStudyPulse(uri: Uri): Boolean =
@@ -141,5 +195,14 @@ class StudyPulseWebView(context: Context, appContext: AppContext) : ExpoView(con
       runtime.refresh()
       runtime.result()?.let { result -> reply?.let { runCatching { it.postMessage(result) } } }
     }
+  }
+
+  override fun onDetachedFromWindow() {
+    photoResult?.onReceiveValue(null)
+    photoResult = null
+    photoPicker?.unregister()
+    photoPicker = null
+    selectedPhoto = null
+    super.onDetachedFromWindow()
   }
 }

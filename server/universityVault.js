@@ -234,6 +234,34 @@ export function mountUniversityVault(app, auth, db) {
     res.json({ blocks: rows, goals, topics: [...topics].sort((a,b) => b[1] - a[1]).map(([title, missed]) => ({title, missed})) });
   });
 
+  const examExists = db.prepare(`SELECT 1 FROM exam_goals
+    WHERE user_id=? AND subject_name=? COLLATE NOCASE AND exam_title=? COLLATE NOCASE AND exam_date=?`);
+  const addExam = db.prepare(`INSERT INTO exam_goals
+    (user_id, course_key, subject_name, exam_title, exam_date, target_hours, created_at)
+    VALUES (?, 'custom', ?, ?, ?, 2, ?)`);
+  const importExams = db.transaction((userId, dates) => {
+    for (const { subject, title, date } of dates) {
+      if (!examExists.get(userId, subject, title, date)) addExam.run(userId, subject, title, date, Date.now());
+    }
+  });
+  app.post(base + '/exam-dates', auth, (req, res) => {
+    const rows = req.body?.dates;
+    if (!Array.isArray(rows) || !rows.length || rows.length > 12) return res.status(400).json({ error: 'Review up to 12 dates before saving.' });
+    const dates = rows.map(row => {
+      const subject = typeof row?.title === 'string' ? row.title.trim() : '';
+      const date = row?.date;
+      const time = row?.time || '';
+      if (!subject || subject.length > 60 || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+          typeof time !== 'string' || (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) return null;
+      const day = new Date(date + 'T00:00:00Z');
+      if (!Number.isFinite(day.valueOf()) || day.toISOString().slice(0, 10) !== date) return null;
+      return { subject, date, title: subject + ' exam' + (time ? ' · ' + time : '') };
+    });
+    if (dates.some(row => !row)) return res.status(400).json({ error: 'Check the title, date, and optional time for each exam.' });
+    importExams.immediate(req.user.id, dates);
+    res.json({ ok: true });
+  });
+
   const save = db.transaction((userId, blocks) => {
     const has = db.prepare('SELECT 1 FROM university_study_blocks WHERE id=? AND user_id=?');
     const overlap = db.prepare('SELECT 1 FROM university_study_blocks WHERE user_id=? AND start_ms<? AND end_ms>?');

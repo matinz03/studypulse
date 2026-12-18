@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CalendarDays, Send } from 'lucide-react';
-import { vaultUrl, type VaultFetch } from './UniversityExamWorkspace';
+import { ExamPhotoImport, type ExamDateRow } from './ExamPhotoImport';
+import { vaultUrl, type LectureContext, type VaultFetch } from './UniversityExamWorkspace';
 
 type Message = { role: 'user' | 'assistant'; content: string; sources?: Source[] };
 type Source = { id: number; title: string; url: string };
@@ -13,9 +14,14 @@ const inputTime = (time: number) => {
   return new Date(time - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
 
-async function ask(apiFetch: VaultFetch, messages: Message[], signal: AbortSignal, onText?: (text: string) => void) {
+async function ask(apiFetch: VaultFetch, messages: Message[], signal: AbortSignal, onText?: (text: string) => void, lecture?: LectureContext) {
+  const transcript = messages.map(({ role, content }) => ({ role, content }));
+  if (lecture) {
+    const last = transcript[transcript.length - 1];
+    last.content = 'Current public University lecture: ' + lecture.course + ' / ' + lecture.title + '.\n\n' + last.content;
+  }
   const response: Response = await apiFetch(vaultUrl + '/chat', {
-    method: 'POST', signal, body: JSON.stringify({ messages: messages.map(({ role, content }) => ({ role, content })) }),
+    method: 'POST', signal, body: JSON.stringify({ messages: transcript }),
   }, true);
   const reader = response.body?.getReader();
   if (!reader) throw new Error('The University assistant could not respond.');
@@ -47,17 +53,19 @@ async function ask(apiFetch: VaultFetch, messages: Message[], signal: AbortSigna
   return { text, sources };
 }
 
-function buildSlots(agenda: Agenda, first: string, time: string, minutes: number, days: number, weekdays: boolean, subject: string) {
+function buildSlots(agenda: Agenda, first: string, time: string, minutes: number, days: number, weekdays: boolean, subject: string, lecture?: LectureContext, examDate?: string) {
   const blocks: Block[] = [];
-  const topics = agenda.topics.map(topic => topic.title);
-  const goal = agenda.goals.find(item => !subject || item.subject.toLowerCase().includes(subject.toLowerCase()));
+  const topics = [...new Set([lecture?.title, ...agenda.topics.map(topic => topic.title)].filter(Boolean))];
+  const goal = agenda.goals.find(item => (!examDate || item.date === examDate) &&
+    (!subject || item.subject.toLowerCase().includes(subject.toLowerCase())));
+  const deadline = examDate || goal?.date;
   const initial = new Date(first + 'T' + time);
   if (!Number.isFinite(initial.valueOf())) return blocks;
   for (let i = 0; i < days; i++) {
     const date = new Date(initial);
     date.setDate(initial.getDate() + i);
     if (weekdays && (date.getDay() === 0 || date.getDay() === 6)) continue;
-    if (goal && dateText(date) >= goal.date) continue;
+    if (deadline && dateText(date) >= deadline) continue;
     const start = date.valueOf(), end = start + minutes * 60_000;
     if (start < Date.now() || agenda.blocks.some(block => block.start < end && block.end > start)) continue;
     const focus = topics.length ? topics[blocks.length % topics.length] : '';
@@ -72,7 +80,14 @@ function buildSlots(agenda: Agenda, first: string, time: string, minutes: number
   return blocks;
 }
 
-export function UniversityStudyCoach({ apiFetch }: { apiFetch: VaultFetch }) {
+export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture, onOpenVault, onExamDatesImported }: {
+  apiFetch: VaultFetch;
+  active: boolean;
+  lecture?: LectureContext;
+  onClearLecture: () => void;
+  onOpenVault: () => void;
+  onExamDatesImported: () => Promise<void>;
+}) {
   const [agenda, setAgenda] = useState<Agenda>();
   const [view, setView] = useState<'chat' | 'plan'>('chat');
   const [history, setHistory] = useState<Message[]>([]);
@@ -87,6 +102,7 @@ export function UniversityStudyCoach({ apiFetch }: { apiFetch: VaultFetch }) {
   const [minutes, setMinutes] = useState(45);
   const [weekdays, setWeekdays] = useState(false);
   const [subject, setSubject] = useState('');
+  const [deadline, setDeadline] = useState('');
   const [draft, setDraft] = useState<Block[]>([]);
   const request = useRef<AbortController | null>(null);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -94,11 +110,13 @@ export function UniversityStudyCoach({ apiFetch }: { apiFetch: VaultFetch }) {
   const showError = (reason: unknown) => setError(reason instanceof Error ? reason.message : 'Something went wrong.');
 
   useEffect(() => {
+    if (!active) return;
     let current = true;
     apiFetch(vaultUrl + '/agenda').then(data => { if (current) setAgenda(data); })
       .catch(reason => { if (current) showError(reason); });
-    return () => { current = false; request.current?.abort(); };
-  }, [apiFetch]);
+    return () => { current = false; };
+  }, [apiFetch, active]);
+  useEffect(() => () => request.current?.abort(), []);
 
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -108,7 +126,7 @@ export function UniversityStudyCoach({ apiFetch }: { apiFetch: VaultFetch }) {
     const controller = new AbortController();
     request.current = controller;
     try {
-      const result = await ask(apiFetch, next.slice(-9), controller.signal, setPartial);
+      const result = await ask(apiFetch, next.slice(-9), controller.signal, setPartial, lecture);
       setHistory([...next, { role: 'assistant', content: result.text, sources: result.sources }]);
     } catch (reason) {
       setHistory(history);
@@ -117,21 +135,20 @@ export function UniversityStudyCoach({ apiFetch }: { apiFetch: VaultFetch }) {
     } finally { setPartial(''); setBusy(false); request.current = null; }
   }
 
-  async function plan(event: FormEvent) {
-    event.preventDefault();
-    if (!agenda || busy) return;
+  async function draftPlan(available: Agenda, target: string, endDate: string) {
     setError(''); setNotice('');
-    const slots = buildSlots(agenda, first, time, minutes, days, weekdays, subject.trim());
+    const slots = buildSlots(available, first, time, minutes, days, weekdays, target, lecture, endDate);
     setDraft(slots);
     if (!slots.length) {
       setError('No available dates in this window. Try a different start date, time, or subject.');
+      setBusy(false);
       return;
     }
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
     const context = {
-      lectureTopics: agenda.topics.slice(0, 5).map(topic => topic.title),
+      lectureTopics: [...new Set([lecture?.title, ...available.topics.map(topic => topic.title)].filter(Boolean))].slice(0, 5),
       sessions: slots.map((_, index) => ({ index, minutes })),
     };
     try {
@@ -151,6 +168,31 @@ export function UniversityStudyCoach({ apiFetch }: { apiFetch: VaultFetch }) {
     } finally { setBusy(false); request.current = null; }
   }
 
+  async function plan(event: FormEvent) {
+    event.preventDefault();
+    if (agenda && !busy) await draftPlan(agenda, subject.trim() || lecture?.course || '', deadline);
+  }
+
+  async function addExamDates(rows: ExamDateRow[]) {
+    if (!agenda || busy) return;
+    if (rows.some(row => row.date < dateText(new Date()))) throw new Error('Review any exam dates in the past before saving.');
+    setBusy(true);
+    try {
+      await apiFetch(vaultUrl + '/exam-dates', { method: 'POST', body: JSON.stringify({ dates: rows }) });
+      void onExamDatesImported();
+      const updated: Agenda = await apiFetch(vaultUrl + '/agenda');
+      setAgenda(updated);
+      const exam = [...rows].sort((a, b) => a.date.localeCompare(b.date))[0];
+      setSubject(exam.title.trim()); setDeadline(exam.date);
+      setNotice('Exam dates saved. Drafting a plan for the earliest exam.');
+      void draftPlan(updated, exam.title.trim(), exam.date);
+    } catch (reason) {
+      setBusy(false);
+      try { await refresh(); } catch { /* The same dates can be retried after reconnecting. */ }
+      throw reason;
+    }
+  }
+
   async function save() {
     setBusy(true); setError(''); setNotice('');
     try {
@@ -167,7 +209,9 @@ export function UniversityStudyCoach({ apiFetch }: { apiFetch: VaultFetch }) {
   }
 
   return <section className="vault-section" aria-label="Study Coach">
-    <header className="vault-heading"><h3>Study Coach</h3><p>Ask the University tutor or draft study blocks for your StudyPulse agenda. Chat goes to the University assistant and OpenRouter. Keep private information out of your questions.</p></header>
+    <header className="vault-heading"><p>Ask the University tutor or draft study blocks for your StudyPulse agenda. Chat goes to the University assistant and OpenRouter. Keep private information out of your questions.</p></header>
+    {lecture && <div className="vault-notice study-context"><span>Current lecture <strong>{lecture.title}</strong></span>
+      <div className="vault-actions"><button type="button" onClick={onOpenVault}>Open lecture</button><button type="button" onClick={onClearLecture}>Clear context</button></div></div>}
     <div className="vault-actions">
       <button type="button" aria-pressed={view === 'chat'} disabled={busy} onClick={() => { setError(''); setView('chat'); }}>Ask University</button>
       <button type="button" aria-pressed={view === 'plan'} disabled={busy} onClick={() => { setError(''); setView('plan'); }}><CalendarDays size={16}/> Study plan</button>
@@ -192,7 +236,17 @@ export function UniversityStudyCoach({ apiFetch }: { apiFetch: VaultFetch }) {
       {agenda ? <form className="vault-stack" onSubmit={plan}>
         <p className="vault-muted">Times use {zone}. The coach skips overlaps in your StudyPulse agenda. Dates, availability, and exam goals stay in StudyPulse.</p>
         <div className="vault-fields">
-          <label>Subject or goal<input value={subject} maxLength={100} onChange={e => setSubject(e.target.value)} placeholder={agenda.goals[0]?.subject || 'e.g. Internet Architecture'} /></label>
+          <label>Subject or goal<input value={subject} maxLength={100} onChange={e => { setSubject(e.target.value); setDeadline(''); }}
+            placeholder={lecture?.course || agenda.goals[0]?.subject || 'e.g. Internet Architecture'} /></label>
+          {agenda.goals.length > 0 && <label>Plan toward an exam<select value={deadline ? subject + '|' + deadline : ''}
+            onChange={e => {
+              const chosen = agenda.goals.find(goal => goal.subject + '|' + goal.date === e.target.value);
+              if (chosen) { setSubject(chosen.subject); setDeadline(chosen.date); }
+              else { setSubject(''); setDeadline(''); }
+            }}>
+            <option value="">Choose exam</option>
+            {agenda.goals.map((goal, index) => <option key={index} value={goal.subject + '|' + goal.date}>{goal.title} · {goal.date}</option>)}
+          </select></label>}
           <label>Start date<input type="date" min={dateText(new Date())} required value={first} onChange={e => setFirst(e.target.value)} /></label>
           <label>Available from<input type="time" required value={time} onChange={e => setTime(e.target.value)} /></label>
           <label>Minutes per block<input type="number" min={5} max={240} required value={minutes} onChange={e => setMinutes(e.target.valueAsNumber)} /></label>
@@ -202,6 +256,7 @@ export function UniversityStudyCoach({ apiFetch }: { apiFetch: VaultFetch }) {
         <div className="vault-actions"><button type="submit" className="vault-primary" disabled={busy}>Draft study plan</button></div>
         {busy && draft.length > 0 && <p role="status">Adding coach suggestions…</p>}
       </form> : <p>Loading your agenda…</p>}
+      {agenda && <ExamPhotoImport disabled={busy} onUseDates={addExamDates} />}
       {draft.length > 0 && <div className="vault-stack"><h4>Review draft</h4>
         {draft.map((block, i) => <div key={i} className="vault-question">
           <div className="vault-fields">

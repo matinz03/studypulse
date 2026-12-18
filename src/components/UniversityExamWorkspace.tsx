@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, BookOpen, ClipboardCheck } from 'lucide-react';
 
 export type VaultFetch = (url: string, init?: RequestInit, raw?: boolean) => Promise<any>;
 export const vaultUrl = '/api/university/vault';
+export type LectureContext = { course: string; title: string };
 
 type Mode = 'practice' | 'exam';
 interface Lecture { id: string; title: string; questionCount: number; moodleVerifiedCount: number }
@@ -13,7 +14,11 @@ interface LectureDetails { memo: string; memoUrl: string; attempts: Attempt[]; b
 
 const label = (mode: Mode) => mode === 'exam' ? 'Exam' : 'Practice';
 
-export function UniversityExamWorkspace({ apiFetch }: { apiFetch: VaultFetch }) {
+export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoach }: {
+  apiFetch: VaultFetch;
+  onLectureContext: (lecture: LectureContext) => void;
+  onOpenCoach: () => void;
+}) {
   const [courses, setCourses] = useState<Course[]>();
   const [selected, setSelected] = useState<{ course: Course; lecture: Lecture }>();
   const [details, setDetails] = useState<LectureDetails>();
@@ -92,7 +97,10 @@ export function UniversityExamWorkspace({ apiFetch }: { apiFetch: VaultFetch }) 
       {courses?.map(course => <div key={course.courseSlug} className="vault-stack">
         <h4>{course.course}</h4>
         {course.lectures.map(lecture => <button key={lecture.id} type="button" className="vault-list-button"
-          onClick={() => { setError(''); setDetails(undefined); setMemoOpen(false); setSelected({ course, lecture }); }}>
+          onClick={() => {
+            setError(''); setDetails(undefined); setMemoOpen(false); setSelected({ course, lecture });
+            onLectureContext({ course: course.course, title: lecture.title });
+          }}>
           <BookOpen size={17} aria-hidden="true" /><span><strong>{lecture.title}</strong>
             <small>{lecture.questionCount} questions · {lecture.moodleVerifiedCount} Moodle references</small></span><ArrowRight size={16} aria-hidden="true" />
         </button>)}
@@ -112,6 +120,7 @@ export function UniversityExamWorkspace({ apiFetch }: { apiFetch: VaultFetch }) 
             return <button type="button" className={mode === 'practice' ? 'vault-primary' : ''} disabled={busy} key={mode}
               onClick={() => void loadAttempt(mode, saved?.id)}>{saved ? 'Resume' : 'Start'} {label(mode)}</button>;
           })}
+          <button type="button" disabled={busy} onClick={onOpenCoach}>Study this lecture with Coach</button>
         </div>
         {details.best.length > 0 && <p>{details.best.map(best => 'Best ' + label(best.mode) + ' · ' + best.score).join(' / ')}</p>}
         {details.attempts.some(a => a.finishedAt) && <div className="vault-stack"><h4>Past attempts</h4>
@@ -131,6 +140,7 @@ export function UniversityExamWorkspace({ apiFetch }: { apiFetch: VaultFetch }) 
       </header>
       {(attempt.mode === 'practice' || attempt.finishedAt) && missed.length > 0 && <button type="button" aria-pressed={missedOnly}
         onClick={() => { setMissedOnly(value => !value); setPosition(0); }}>{missedOnly ? 'Show all questions' : 'Review missed (' + missed.length + ')'}</button>}
+      {attempt.finishedAt && <button type="button" onClick={onOpenCoach}>Plan a review with Coach</button>}
       {question && <div className="vault-question">
         <p className="vault-muted">{Math.min(position + 1, questions.length)} / {questions.length} · {question.moodleRef || (question.verified ? 'Verified' : 'Unverified')}</p>
         <h4>{question.prompt}</h4>
