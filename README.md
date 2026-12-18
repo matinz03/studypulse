@@ -1,5 +1,7 @@
 # StudyPulse — Social Focus, Pixel RPG & University Active Learning Studio
 
+**Taking over the project?** Start with the [agent handover](HANDOVER.md) for the current v2 architecture, release procedures, and verification checks. The feature history below describes earlier iterations.
+
 StudyPulse is a full-stack, mobile-first & desktop-responsive social focus timer, multi-track ambient sound studio, Floating PiP companion, active learning vault, analytics suite, and persistent pixel-art RPG (*Chronicles of Oakhaven*) built to connect deep-work discipline with authentic Politecnico di Torino coursework.
 
 - **Live Production App:** **https://study.matinz03.tech**
