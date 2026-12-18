@@ -131,10 +131,8 @@ export function UniversityStudyCoach({ apiFetch }: { apiFetch: VaultFetch }) {
     request.current = controller;
     setBusy(true);
     const context = {
-      subject: subject.trim(), timezone: zone,
-      examGoals: agenda.goals,
-      missedTopics: agenda.topics.slice(0, 5),
-      sessions: slots.map((slot, index) => ({ index, localStart: inputTime(slot.start), minutes })),
+      lectureTopics: agenda.topics.slice(0, 5).map(topic => topic.title),
+      sessions: slots.map((_, index) => ({ index, minutes })),
     };
     try {
       const result = await ask(apiFetch, [{ role: 'user', content:
@@ -169,7 +167,7 @@ export function UniversityStudyCoach({ apiFetch }: { apiFetch: VaultFetch }) {
   }
 
   return <section className="vault-section" aria-label="Study Coach">
-    <header className="vault-heading"><h3>Study Coach</h3><p>Ask the University tutor or draft study blocks for your StudyPulse agenda. Messages and planning context you submit are sent to the University assistant and OpenRouter.</p></header>
+    <header className="vault-heading"><h3>Study Coach</h3><p>Ask the University tutor or draft study blocks for your StudyPulse agenda. Chat goes to the University assistant and OpenRouter. Keep private information out of your questions.</p></header>
     <div className="vault-actions">
       <button type="button" aria-pressed={view === 'chat'} disabled={busy} onClick={() => { setError(''); setView('chat'); }}>Ask University</button>
       <button type="button" aria-pressed={view === 'plan'} disabled={busy} onClick={() => { setError(''); setView('plan'); }}><CalendarDays size={16}/> Study plan</button>
@@ -192,7 +190,7 @@ export function UniversityStudyCoach({ apiFetch }: { apiFetch: VaultFetch }) {
     </> : <>
       {notice && <p role="status" className="vault-notice">{notice}</p>}
       {agenda ? <form className="vault-stack" onSubmit={plan}>
-        <p className="vault-muted">Times use {zone}. The coach skips overlaps in your StudyPulse agenda.</p>
+        <p className="vault-muted">Times use {zone}. The coach skips overlaps in your StudyPulse agenda. Dates, availability, and exam goals stay in StudyPulse.</p>
         <div className="vault-fields">
           <label>Subject or goal<input value={subject} maxLength={100} onChange={e => setSubject(e.target.value)} placeholder={agenda.goals[0]?.subject || 'e.g. Internet Architecture'} /></label>
           <label>Start date<input type="date" min={dateText(new Date())} required value={first} onChange={e => setFirst(e.target.value)} /></label>
