@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import { FocusSpirit, getSpiritStage } from './FocusSpirit';
 import { UniversityVaultPanel } from './UniversityVaultPanel';
+import type { VaultFetch } from './UniversityExamWorkspace';
 import { SubjectManagerModal, SUBJECT_PALETTE_12 } from './SubjectManagerModal';
 import { ActiveTimerState, Room, ShadowSlaveState, StudyTask, Subject, SubjectStat, TimerMode, UniversityData } from '../types';
 import { ThemeId, getThemeMeta, resolveAccent, readableThemeColor } from '../themes';
@@ -81,6 +82,7 @@ interface FocusViewProps {
   onChangeWagerCoins?: (coins: number) => void;
   userCoins?: number;
   university?: UniversityData;
+  universityFetch?: VaultFetch;
   subjectBreakdown?: SubjectStat[];
   onSyncUniversitySubjects?: () => Promise<void>;
   onReviewFlashcard?: (cardId: number, grade?: number, selectedIndex?: number) => Promise<{ isCorrect?: boolean } | void>;
@@ -208,6 +210,7 @@ export function FocusView({
   onChangeWagerCoins,
   userCoins = 0,
   university,
+  universityFetch,
   subjectBreakdown = [],
   onSyncUniversitySubjects,
   onReviewFlashcard,
@@ -1315,6 +1318,7 @@ export function FocusView({
         onSaveExamGoal && (
           <UniversityVaultPanel
             university={university}
+            apiFetch={universityFetch}
             subjectBreakdown={subjectBreakdown}
             coins={userCoins}
             onSyncSubjects={onSyncUniversitySubjects}

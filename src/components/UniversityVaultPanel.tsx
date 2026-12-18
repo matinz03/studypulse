@@ -24,9 +24,13 @@ import {
   XCircle,
 } from 'lucide-react';
 import { FlashcardItem, SubjectStat, UniversityData } from '../types';
+import { UniversityExamWorkspace, type VaultFetch } from './UniversityExamWorkspace';
+import { UniversityStudyCoach } from './UniversityStudyCoach';
+import './universityVault.css';
 
 interface UniversityVaultPanelProps {
   university: UniversityData;
+  apiFetch?: VaultFetch;
   subjectBreakdown: SubjectStat[];
   coins: number;
   onSyncSubjects: () => Promise<void>;
@@ -111,6 +115,7 @@ function categoryMeta(cat?: string) {
 
 export function UniversityVaultPanel({
   university,
+  apiFetch,
   subjectBreakdown,
   onSyncSubjects,
   onReviewCard,
@@ -121,7 +126,7 @@ export function UniversityVaultPanel({
   onSaveExamGoal,
 }: UniversityVaultPanelProps) {
   const [expanded, setExpanded] = useState(true);
-  const [subTab, setSubTab] = useState<'cards' | 'exam' | 'labs' | 'notes'>('cards');
+  const [subTab, setSubTab] = useState<'cards' | 'exam' | 'labs' | 'notes' | 'university-exams' | 'coach'>('cards');
   const [courseFilter, setCourseFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -457,21 +462,23 @@ export function UniversityVaultPanel({
 
       {expanded && (
         <div className="space-y-3 pt-1">
-          {/* 4-Tab Switcher (Flashcards | Mock Exam | Calculators | Notes & Exams) */}
-          <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl sp-inset">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1 p-1 rounded-2xl sp-inset">
             {(
               [
                 ['cards', 'Flashcards', Layers],
+                ['university-exams', 'University Exams', BookOpen],
+                ['coach', 'Study Coach', Sparkles],
                 ['exam', 'Mock Exam', ClipboardCheck],
                 ['labs', 'Calculators', Calculator],
                 ['notes', 'Notes & Exams', FileText],
               ] as const
-            ).map(([k, label, Icon]) => (
+            ).filter(([k]) => apiFetch || (k !== 'university-exams' && k !== 'coach')).map(([k, label, Icon]) => (
               <button
                 key={k}
                 type="button"
+                aria-pressed={subTab === k}
                 onClick={() => setSubTab(k)}
-                className={`py-1.5 px-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition min-w-0 ${
+                className={`min-h-11 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition min-w-0 ${
                   subTab === k ? 'sp-tab-active' : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -480,6 +487,8 @@ export function UniversityVaultPanel({
               </button>
             ))}
           </div>
+          {apiFetch && subTab === 'university-exams' && <UniversityExamWorkspace apiFetch={apiFetch} />}
+          {apiFetch && subTab === 'coach' && <UniversityStudyCoach apiFetch={apiFetch} />}
 
           {/* 1. FSRS FLASHCARD REVIEWER (320-Question Bank with Course & Style Filters) */}
           {subTab === 'cards' && (

@@ -1,0 +1,34 @@
+.vault-section { display:grid; gap:14px; min-width:0; color:var(--sp-fg); }
+.vault-heading { display:grid; gap:5px; }
+.vault-heading h3 { font-size:clamp(20px, 4vw, 26px); font-weight:700; line-height:1.2; }
+.vault-section h4 { font-weight:660; }
+.vault-heading p, .vault-muted, .vault-list-button small { font-size:.86rem; color:var(--sp-muted); }
+.vault-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.vault-stack { display:grid; gap:8px; min-width:0; }
+.vault-section button { display:inline-flex; gap:8px; align-items:center; max-width:100%; min-height:44px;
+  padding:8px 12px; text-align:left; color:inherit; border:1px solid var(--studio-border); border-radius:10px;
+  background:var(--studio-surface); cursor:pointer; font-size:.875rem; overflow-wrap:anywhere; }
+.vault-section button:not(:disabled):hover { background:var(--studio-hover); }
+.vault-section button:disabled { opacity:.65; cursor:default; }
+.vault-section :is(button,input,textarea,a):focus-visible { outline:2px solid var(--studio-accent); outline-offset:2px; }
+.vault-section button:is(.vault-primary,[aria-pressed=true]) { border-color:var(--studio-accent); }
+.vault-section button.vault-primary { background:var(--studio-accent); color:var(--studio-on-accent); font-weight:650; }
+.vault-section button.vault-primary:not(:disabled):hover { filter:brightness(1.07); background:var(--studio-accent); }
+.vault-section button.vault-list-button { justify-content:space-between; }
+.vault-list-button span { flex:1; min-width:0; }
+.vault-list-button small { display:block; margin-top:3px; }
+.vault-section button.vault-back { justify-self:start; background:transparent; }
+.vault-section button[data-grade=correct] { border-color:#429a70; background:color-mix(in srgb, #429a70 15%, var(--studio-surface)); opacity:1; }
+.vault-section button[data-grade=incorrect] { border-color:#c26561; background:color-mix(in srgb, #c26561 15%, var(--studio-surface)); opacity:1; }
+.vault-question, .vault-message, .vault-notice, .vault-memo { min-width:0; padding:12px; border-radius:12px;
+  background:var(--studio-surface); border:1px solid var(--studio-border); overflow-wrap:anywhere; }
+.vault-question, .vault-message, .vault-memo { display:grid; gap:8px; }
+.vault-memo p, .vault-message p { white-space:pre-wrap; }
+.vault-message[data-role=user] { border-inline-start:3px solid var(--studio-accent); }
+.vault-section a { color:var(--studio-accent); text-decoration:underline; text-underline-offset:3px; }
+.vault-fields { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); }
+.vault-section label { display:grid; gap:4px; min-width:0; font-size:.875rem; }
+.vault-section label.vault-check { display:flex; align-items:center; min-height:44px; gap:9px; }
+.vault-section input:not([type=checkbox]), .vault-section textarea { width:100%; max-width:100%; min-width:0;
+  min-height:44px; padding:8px; border-radius:8px; background:var(--studio-raised); color:inherit;
+  border:1px solid var(--studio-border); font-size:16px; }

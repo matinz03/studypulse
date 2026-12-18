@@ -1,0 +1,236 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { CalendarDays, Send } from 'lucide-react';
+import { vaultUrl, type VaultFetch } from './UniversityExamWorkspace';
+
+type Message = { role: 'user' | 'assistant'; content: string; sources?: Source[] };
+type Source = { id: number; title: string; url: string };
+type Block = { id?: string; title: string; focus: string; start: number; end: number };
+type Agenda = { blocks: Block[]; goals: { title: string; subject: string; date: string }[]; topics: { title: string; missed: number }[] };
+const university = 'https://university.matinz03.tech';
+const dateText = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const inputTime = (time: number) => {
+  const date = new Date(time);
+  return new Date(time - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+
+async function ask(apiFetch: VaultFetch, messages: Message[], signal: AbortSignal, onText?: (text: string) => void) {
+  const response: Response = await apiFetch(vaultUrl + '/chat', {
+    method: 'POST', signal, body: JSON.stringify({ messages: messages.map(({ role, content }) => ({ role, content })) }),
+  }, true);
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('The University assistant could not respond.');
+  const decoder = new TextDecoder();
+  let buffer = '', text = '', done = false;
+  let sources: Source[] = [];
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      buffer += decoder.decode(part.value, { stream: true });
+      const chunks = buffer.split('\n\n');
+      buffer = chunks.pop() ?? '';
+      for (const chunk of chunks) {
+        if (!chunk.startsWith('data: ')) continue;
+        const event = JSON.parse(chunk.slice(6));
+        if (event.type === 'error') throw new Error(event.error);
+        if (event.type === 'sources' && Array.isArray(event.sources)) sources = event.sources.filter((s: Source) =>
+          typeof s.url === 'string' && s.url.startsWith('/') && !s.url.startsWith('//') && !s.url.includes('\\'));
+        if (event.type === 'token') {
+          text += event.text;
+          onText?.(text);
+        }
+        if (event.type === 'done') done = true;
+      }
+    }
+  } finally { reader.releaseLock(); }
+  if (!done || !text.trim()) throw new Error('The assistant response was interrupted. Try again.');
+  return { text, sources };
+}
+
+function buildSlots(agenda: Agenda, first: string, time: string, minutes: number, days: number, weekdays: boolean, subject: string) {
+  const blocks: Block[] = [];
+  const topics = agenda.topics.map(topic => topic.title);
+  const goal = agenda.goals.find(item => !subject || item.subject.toLowerCase().includes(subject.toLowerCase()));
+  const initial = new Date(first + 'T' + time);
+  if (!Number.isFinite(initial.valueOf())) return blocks;
+  for (let i = 0; i < days; i++) {
+    const date = new Date(initial);
+    date.setDate(initial.getDate() + i);
+    if (weekdays && (date.getDay() === 0 || date.getDay() === 6)) continue;
+    if (goal && dateText(date) >= goal.date) continue;
+    const start = date.valueOf(), end = start + minutes * 60_000;
+    if (start < Date.now() || agenda.blocks.some(block => block.start < end && block.end > start)) continue;
+    const focus = topics.length ? topics[blocks.length % topics.length] : '';
+    blocks.push({
+      title: subject || goal?.subject || focus || 'Study review',
+      focus: focus
+        ? 'Recall the main ideas without notes, then retry missed questions on ' + focus + '.'
+        : 'Start with closed-book recall, practice questions, then review missed answers.',
+      start, end,
+    });
+  }
+  return blocks;
+}
+
+export function UniversityStudyCoach({ apiFetch }: { apiFetch: VaultFetch }) {
+  const [agenda, setAgenda] = useState<Agenda>();
+  const [view, setView] = useState<'chat' | 'plan'>('chat');
+  const [history, setHistory] = useState<Message[]>([]);
+  const [partial, setPartial] = useState('');
+  const [prompt, setPrompt] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [first, setFirst] = useState(() => { const date = new Date(); date.setDate(date.getDate() + 1); return dateText(date); });
+  const [time, setTime] = useState('18:00');
+  const [days, setDays] = useState(7);
+  const [minutes, setMinutes] = useState(45);
+  const [weekdays, setWeekdays] = useState(false);
+  const [subject, setSubject] = useState('');
+  const [draft, setDraft] = useState<Block[]>([]);
+  const request = useRef<AbortController | null>(null);
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const refresh = async () => setAgenda(await apiFetch(vaultUrl + '/agenda'));
+  const showError = (reason: unknown) => setError(reason instanceof Error ? reason.message : 'Something went wrong.');
+
+  useEffect(() => {
+    let current = true;
+    apiFetch(vaultUrl + '/agenda').then(data => { if (current) setAgenda(data); })
+      .catch(reason => { if (current) showError(reason); });
+    return () => { current = false; request.current?.abort(); };
+  }, [apiFetch]);
+
+  async function send(event: FormEvent) {
+    event.preventDefault();
+    if (busy || !prompt.trim()) return;
+    const next: Message[] = [...history, { role: 'user', content: prompt.trim() }];
+    setBusy(true); setError(''); setPartial(''); setPrompt(''); setHistory(next);
+    const controller = new AbortController();
+    request.current = controller;
+    try {
+      const result = await ask(apiFetch, next.slice(-9), controller.signal, setPartial);
+      setHistory([...next, { role: 'assistant', content: result.text, sources: result.sources }]);
+    } catch (reason) {
+      setHistory(history);
+      setPrompt(prompt);
+      if (!controller.signal.aborted) showError(reason);
+    } finally { setPartial(''); setBusy(false); request.current = null; }
+  }
+
+  async function plan(event: FormEvent) {
+    event.preventDefault();
+    if (!agenda || busy) return;
+    setError(''); setNotice('');
+    const slots = buildSlots(agenda, first, time, minutes, days, weekdays, subject.trim());
+    setDraft(slots);
+    if (!slots.length) {
+      setError('No available dates in this window. Try a different start date, time, or subject.');
+      return;
+    }
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    const context = {
+      subject: subject.trim(), timezone: zone,
+      examGoals: agenda.goals,
+      missedTopics: agenda.topics.slice(0, 5),
+      sessions: slots.map((slot, index) => ({ index, localStart: inputTime(slot.start), minutes })),
+    };
+    try {
+      const result = await ask(apiFetch, [{ role: 'user', content:
+        'Coach me through these study sessions. Suggest one concrete title and short activity per provided slot, using spaced retrieval, practice, and correction of weak topics. Preserve the slot indexes. Do not invent dates, subjects, or course details. Return only a JSON array with objects shaped {"index":0,"title":"30-minute review","focus":"Recall key terms and answer five questions"}. Study context: ' + JSON.stringify(context) }], controller.signal);
+      const content = result.text.trim().replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, '');
+      const items = JSON.parse(content);
+      if (!Array.isArray(items)) throw new Error('Invalid plan format.');
+      setDraft(slots.map((slot, index) => {
+        const match = items.find(item => item && item.index === index);
+        if (typeof match?.title !== 'string' || typeof match?.focus !== 'string' || !match.title.trim() || !match.focus.trim()) return slot;
+        return { ...slot, title: match.title.trim().slice(0, 100), focus: match.focus.trim().slice(0, 280) };
+      }));
+      setNotice('Coach suggestions are ready to review.');
+    } catch {
+      if (!controller.signal.aborted) setNotice('The assistant couldn’t personalize this draft. The review blocks are ready to edit.');
+    } finally { setBusy(false); request.current = null; }
+  }
+
+  async function save() {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await apiFetch(vaultUrl + '/agenda', { method: 'POST', body: JSON.stringify({ blocks: draft }) });
+      setDraft([]);
+      await refresh();
+      setNotice('Study blocks added to your agenda.');
+    } catch (reason) { showError(reason); }
+    finally { setBusy(false); }
+  }
+
+  function edit(index: number, patch: Partial<Block>) {
+    setDraft(blocks => blocks.map((block, i) => i === index ? {...block, ...patch} : block));
+  }
+
+  return <section className="vault-section" aria-label="Study Coach">
+    <header className="vault-heading"><h3>Study Coach</h3><p>Ask the University tutor or draft study blocks for your StudyPulse agenda. Messages and planning context you submit are sent to the University assistant and OpenRouter.</p></header>
+    <div className="vault-actions">
+      <button type="button" aria-pressed={view === 'chat'} disabled={busy} onClick={() => { setError(''); setView('chat'); }}>Ask University</button>
+      <button type="button" aria-pressed={view === 'plan'} disabled={busy} onClick={() => { setError(''); setView('plan'); }}><CalendarDays size={16}/> Study plan</button>
+      {busy && request.current && <button type="button" onClick={() => request.current?.abort()}>Stop assistant</button>}
+    </div>
+    {error && <p role="alert" className="vault-notice">{error}</p>}
+    {view === 'chat' ? <>
+      {history.map((item, index) => <div key={index} className="vault-message" data-role={item.role}>
+        <strong>{item.role === 'user' ? 'You' : 'University assistant'}</strong>
+        <p>{item.content}</p>
+        {!!item.sources?.length && <ul>{item.sources.map(source => <li key={source.id}>
+          <a href={university + source.url} target="_blank" rel="noreferrer">[{source.id}] {source.title}</a></li>)}</ul>}
+      </div>)}
+      {partial ? <div className="vault-message"><strong>University assistant</strong><p>{partial}</p></div> : busy && <p role="status">Thinking…</p>}
+      <form className="vault-stack" onSubmit={send}>
+        <label>Question<textarea value={prompt} maxLength={4000} rows={3} onChange={event => setPrompt(event.target.value)} placeholder="Explain how OSPF and BGP differ" /></label>
+        <div className="vault-actions"><button type="submit" className="vault-primary" disabled={busy || !prompt.trim()}><Send size={16}/> Send</button>
+          {history.length > 0 && <button type="button" disabled={busy} onClick={() => setHistory([])}>Clear chat</button>}</div>
+      </form>
+    </> : <>
+      {notice && <p role="status" className="vault-notice">{notice}</p>}
+      {agenda ? <form className="vault-stack" onSubmit={plan}>
+        <p className="vault-muted">Times use {zone}. The coach skips overlaps in your StudyPulse agenda.</p>
+        <div className="vault-fields">
+          <label>Subject or goal<input value={subject} maxLength={100} onChange={e => setSubject(e.target.value)} placeholder={agenda.goals[0]?.subject || 'e.g. Internet Architecture'} /></label>
+          <label>Start date<input type="date" min={dateText(new Date())} required value={first} onChange={e => setFirst(e.target.value)} /></label>
+          <label>Available from<input type="time" required value={time} onChange={e => setTime(e.target.value)} /></label>
+          <label>Minutes per block<input type="number" min={5} max={240} required value={minutes} onChange={e => setMinutes(e.target.valueAsNumber)} /></label>
+          <label>Days to plan<input type="number" min={1} max={14} required value={days} onChange={e => setDays(e.target.valueAsNumber)} /></label>
+        </div>
+        <label className="vault-check"><input type="checkbox" checked={weekdays} onChange={e => setWeekdays(e.target.checked)} /> Weekdays only</label>
+        <div className="vault-actions"><button type="submit" className="vault-primary" disabled={busy}>Draft study plan</button></div>
+        {busy && draft.length > 0 && <p role="status">Adding coach suggestions…</p>}
+      </form> : <p>Loading your agenda…</p>}
+      {draft.length > 0 && <div className="vault-stack"><h4>Review draft</h4>
+        {draft.map((block, i) => <div key={i} className="vault-question">
+          <div className="vault-fields">
+            <label>Title<input maxLength={100} value={block.title} disabled={busy} onChange={e => edit(i, {title: e.target.value})} /></label>
+            <label>Starts<input type="datetime-local" value={inputTime(block.start)} disabled={busy} onChange={e => {
+              const start = new Date(e.target.value).valueOf();
+              if (Number.isFinite(start)) edit(i, {start, end: start + (block.end - block.start)});
+            }} /></label>
+            <label>Minutes<input type="number" min={5} max={240} value={Math.round((block.end - block.start) / 60000)} disabled={busy}
+              onChange={e => { if (e.target.valueAsNumber >= 5 && e.target.valueAsNumber <= 240) edit(i, {end: block.start + e.target.valueAsNumber * 60000}); }} /></label>
+          </div>
+          <label>Focus<textarea maxLength={280} value={block.focus} disabled={busy} onChange={e => edit(i, {focus: e.target.value})} /></label>
+          <button type="button" disabled={busy} onClick={() => setDraft(blocks => blocks.filter((_, n) => n !== i))}>Remove draft block</button>
+        </div>)}
+        <div className="vault-actions"><button type="button" className="vault-primary" disabled={busy} onClick={() => void save()}>Save to agenda</button></div>
+      </div>}
+      <div className="vault-stack"><h4>Your agenda</h4>
+        {agenda && !agenda.blocks.length && <p>No study blocks scheduled yet.</p>}
+        {agenda?.blocks.map(block => <div className="vault-question" key={block.id}>
+          <strong>{block.title}</strong><p>{new Date(block.start).toLocaleString()} · {Math.round((block.end - block.start) / 60000)} min</p><p>{block.focus}</p>
+          <button type="button" disabled={busy} onClick={async () => {
+            setBusy(true); setError('');
+            try { await apiFetch(vaultUrl + '/agenda/' + block.id, { method: 'DELETE' }); await refresh(); }
+            catch (reason) { showError(reason); } finally { setBusy(false); }
+          }}>Remove block</button>
+        </div>)}
+      </div>
+    </>}
+  </section>;
+}

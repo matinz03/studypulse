@@ -56,6 +56,7 @@ import {
 import { applyEclipseAction, getEclipseState } from './eclipseEngine.js';
 import { buildShopState, purchaseShopItem, rerollDailyShop } from './shopEngine.js';
 import { UNIVERSITY_COURSES, UNIVERSITY_PORTAL_URL } from './universityData.js';
+import { mountUniversityVault } from './universityVault.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -1217,6 +1218,8 @@ function buildBootstrap(userId) {
     onlineCount: rooms.reduce((acc, r) => acc + r.activeCount, 0),
   };
 }
+
+mountUniversityVault(app, authMiddleware, db);
 
 app.get('/api/bootstrap', authMiddleware, (req, res) => {
   res.json(buildBootstrap(req.user.id));

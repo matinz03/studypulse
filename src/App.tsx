@@ -308,7 +308,7 @@ export function App() {
   }, []);
 
   const apiFetch = useCallback(
-    async (url: string, init?: RequestInit) => {
+    async (url: string, init?: RequestInit, raw = false) => {
       const activeToken = localStorage.getItem(TOKEN_KEY) || token;
       const headers = new Headers(init?.headers || {});
       if (activeToken) headers.set('Authorization', `Bearer ${activeToken}`);
@@ -319,13 +319,14 @@ export function App() {
         if (currentStored && currentStored !== activeToken) {
           headers.set('Authorization', `Bearer ${currentStored}`);
           const retryRes = await fetch(url, { ...init, headers });
-          if (retryRes.ok) return retryRes.json();
+          if (retryRes.ok) return raw ? retryRes : retryRes.json();
         }
         localStorage.removeItem(TOKEN_KEY);
         setToken(null);
         setData(null);
         throw new Error('Session expired');
       }
+      if (raw && res.ok) return res;
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Request failed');
       return json;
@@ -2040,6 +2041,7 @@ export function App() {
                     onChangeWagerCoins={setWagerCoins}
                     userCoins={user.coins}
                     university={data.university}
+                    universityFetch={apiFetch}
                     subjectBreakdown={data.subjectBreakdown}
                     onSyncUniversitySubjects={handleSyncUniversitySubjects}
                     onReviewFlashcard={handleReviewFlashcard}
