@@ -290,12 +290,6 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
   const mockLimitSec = isMock && attempt ? Math.max(300, attempt.total * 90) : 0;
   const mockRemainSec = isMock ? Math.max(0, mockLimitSec - elapsedQuizSec) : 0;
   const mockRemainText = `${String(Math.floor(mockRemainSec / 60)).padStart(2, '0')}:${String(mockRemainSec % 60).padStart(2, '0')}`;
-  const nextUnansweredIdx = attempt && !attempt.finishedAt && !missedOnly && !flaggedOnly
-    ? attempt.questions.findIndex((q, idx) => idx > safePos && !Object.hasOwn(attempt.answers, q.id))
-    : -1;
-  const fallbackUnansweredIdx = attempt && !attempt.finishedAt && !missedOnly && !flaggedOnly && nextUnansweredIdx === -1
-    ? attempt.questions.findIndex(q => !Object.hasOwn(attempt.answers, q.id))
-    : nextUnansweredIdx;
 
   async function copyMemo() {
     if (!details?.memo) return;
@@ -311,6 +305,12 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
   const question = questions[safePos];
   const selectedAnswer = question && attempt?.answers[question.id];
   const isFlagged = Boolean(question && flagged.has(question.id));
+  const nextUnansweredIdx = attempt && !attempt.finishedAt && !missedOnly && !flaggedOnly
+    ? attempt.questions.findIndex((q, idx) => idx > safePos && !Object.hasOwn(attempt.answers, q.id))
+    : -1;
+  const fallbackUnansweredIdx = attempt && !attempt.finishedAt && !missedOnly && !flaggedOnly && nextUnansweredIdx === -1
+    ? attempt.questions.findIndex(q => !Object.hasOwn(attempt.answers, q.id))
+    : nextUnansweredIdx;
 
   function toggleFlag(questionId: string) {
     setFlagged(current => {
