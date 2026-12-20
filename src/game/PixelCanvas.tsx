@@ -1394,6 +1394,10 @@ export function PixelCanvas({
     }
 
     function render() {
+      if (document.hidden) {
+        rafId = window.requestAnimationFrame(render);
+        return;
+      }
       frameCount++;
       const { game: g, focusFever: fever } = stateRef.current;
       const animFrame = Math.floor(frameCount / 22) % 2;

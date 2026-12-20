@@ -14,7 +14,15 @@ export type ThemeId =
   | 'indigo-light'
   | 'indigo-dark'
   | 'terracotta-light'
-  | 'terracotta-dark';
+  | 'terracotta-dark'
+  | 'catppuccin-light'
+  | 'catppuccin-dark'
+  | 'tokyo-light'
+  | 'tokyo-dark'
+  | 'gruvbox-light'
+  | 'gruvbox-dark'
+  | 'nord-light'
+  | 'nord-dark';
 
 export const THEME_STORAGE_KEY = 'studypulse_ui_theme';
 
@@ -378,6 +386,174 @@ export const UI_THEMES: UiThemeMeta[] = [
       text: '#f7efe9',
     },
     colors: { accent: '#e08b6c', accent2: '#a6b87d', track: 'rgba(230,184,156,0.13)' },
+  },
+
+  // 9. Catppuccin Latte & Mocha
+  {
+    id: 'catppuccin-light',
+    name: 'Catppuccin Latte',
+    system: 'Catppuccin · Light',
+    description: 'Creamy sunlit parchment with soothing mauve & lavender ink.',
+    category: 'study',
+    mono: false,
+    light: true,
+    pairId: 'catppuccin-dark',
+    preview: {
+      bg: '#eff1f5',
+      card: '#ffffff',
+      border: 'rgba(76,79,105,0.14)',
+      primary: '#8839ef',
+      primaryText: '#ffffff',
+      accent: '#8839ef',
+      text: '#4c4f69',
+    },
+    colors: { accent: '#8839ef', accent2: '#1e66f5', track: 'rgba(136,57,239,0.14)' },
+  },
+  {
+    id: 'catppuccin-dark',
+    name: 'Catppuccin Mocha',
+    system: 'Catppuccin · Dark',
+    description: 'Velvet mocha canvas with gentle pastel mauve, sky & rosewater accents.',
+    category: 'study',
+    mono: false,
+    light: false,
+    pairId: 'catppuccin-light',
+    preview: {
+      bg: '#1e1e2e',
+      card: '#26263a',
+      border: 'rgba(205,214,244,0.16)',
+      primary: '#cba6f7',
+      primaryText: '#11111b',
+      accent: '#cba6f7',
+      text: '#cdd6f4',
+    },
+    colors: { accent: '#cba6f7', accent2: '#89b4fa', track: 'rgba(203,166,247,0.16)' },
+  },
+
+  // 10. Tokyo Night Day & Night
+  {
+    id: 'tokyo-light',
+    name: 'Tokyo Night Day',
+    system: 'Tokyo Night · Light',
+    description: 'Crisp dawn slate with electric cobalt & serene teal highlights.',
+    category: 'study',
+    mono: false,
+    light: true,
+    pairId: 'tokyo-dark',
+    preview: {
+      bg: '#e1e2e7',
+      card: '#f5f6fa',
+      border: 'rgba(55,96,191,0.16)',
+      primary: '#2e7de9',
+      primaryText: '#ffffff',
+      accent: '#2e7de9',
+      text: '#3760bf',
+    },
+    colors: { accent: '#2e7de9', accent2: '#007197', track: 'rgba(46,125,233,0.15)' },
+  },
+  {
+    id: 'tokyo-dark',
+    name: 'Tokyo Night',
+    system: 'Tokyo Night · Dark',
+    description: 'Iconic midnight skyline blue with neon periwinkle & cyan clarity.',
+    category: 'study',
+    mono: false,
+    light: false,
+    pairId: 'tokyo-light',
+    preview: {
+      bg: '#1a1b26',
+      card: '#24283b',
+      border: 'rgba(169,177,214,0.18)',
+      primary: '#7aa2f7',
+      primaryText: '#15161e',
+      accent: '#7aa2f7',
+      text: '#c0caf5',
+    },
+    colors: { accent: '#7aa2f7', accent2: '#7dcfff', track: 'rgba(122,162,247,0.16)' },
+  },
+
+  // 11. Gruvbox Paper & Material Dark
+  {
+    id: 'gruvbox-light',
+    name: 'Gruvbox Paper',
+    system: 'Gruvbox · Light',
+    description: 'Warm archival ochre paper with burnt amber & olive accents.',
+    category: 'study',
+    mono: false,
+    light: true,
+    pairId: 'gruvbox-dark',
+    preview: {
+      bg: '#fbf1c7',
+      card: '#fff9e6',
+      border: 'rgba(60,56,54,0.16)',
+      primary: '#af3a03',
+      primaryText: '#fbf1c7',
+      accent: '#b57614',
+      text: '#3c3836',
+    },
+    colors: { accent: '#af3a03', accent2: '#79740e', track: 'rgba(175,58,3,0.15)' },
+  },
+  {
+    id: 'gruvbox-dark',
+    name: 'Gruvbox Dark',
+    system: 'Gruvbox · Dark',
+    description: 'Cozy retro charcoal with golden yellow, sage & warm cream ink.',
+    category: 'study',
+    mono: false,
+    light: false,
+    pairId: 'gruvbox-light',
+    preview: {
+      bg: '#1d2021',
+      card: '#282828',
+      border: 'rgba(235,219,178,0.16)',
+      primary: '#fabd2f',
+      primaryText: '#1d2021',
+      accent: '#fabd2f',
+      text: '#ebdbb2',
+    },
+    colors: { accent: '#fabd2f', accent2: '#b8bb26', track: 'rgba(250,189,47,0.16)' },
+  },
+
+  // 12. Nord Snow Storm & Polar Night
+  {
+    id: 'nord-light',
+    name: 'Nord Snow Storm',
+    system: 'Nord · Light',
+    description: 'Calm Scandinavian frost white with fjord blue focus accents.',
+    category: 'study',
+    mono: false,
+    light: true,
+    pairId: 'nord-dark',
+    preview: {
+      bg: '#eceff4',
+      card: '#f8fafc',
+      border: 'rgba(46,52,64,0.14)',
+      primary: '#5e81ac',
+      primaryText: '#ffffff',
+      accent: '#5e81ac',
+      text: '#2e3440',
+    },
+    colors: { accent: '#5e81ac', accent2: '#81a1c1', track: 'rgba(94,129,172,0.16)' },
+  },
+  {
+    id: 'nord-dark',
+    name: 'Nord Polar Night',
+    system: 'Nord · Dark',
+    description: 'Arctic blue-grey twilight & glacier frost crafted for quiet concentration.',
+    category: 'study',
+    mono: false,
+    light: false,
+    pairId: 'nord-light',
+    preview: {
+      bg: '#2e3440',
+      card: '#3b4252',
+      border: 'rgba(216,222,233,0.18)',
+      primary: '#88c0d0',
+      primaryText: '#242933',
+      accent: '#88c0d0',
+      text: '#eceff4',
+    },
+    colors: { accent: '#88c0d0', accent2: '#81a1c1', track: 'rgba(136,192,208,0.18)' },
   },
 ];
 

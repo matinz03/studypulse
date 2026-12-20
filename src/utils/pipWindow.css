@@ -87,7 +87,6 @@ body { margin: 0; }
 
 .pip-footer { display: grid; gap: 7px; }
 .pip-meta { min-height: 14px; color: var(--pip-muted); font-size: 11px; }
-.pip-purity { white-space: nowrap; }
 .pip-toast { color: var(--pip-ink); font-weight: 700; }
 .pip-progress {
   appearance: none;
@@ -105,7 +104,7 @@ body { margin: 0; }
 .pip-progress::-moz-progress-bar { background: var(--pip-accent); }
 
 button {
-  min-height: 36px;
+  min-height: 40px;
   border: 1px solid var(--pip-control-border);
   border-radius: 10px;
   padding: 4px clamp(6px, 2.6vw, 11px);

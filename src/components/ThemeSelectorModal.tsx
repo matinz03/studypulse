@@ -101,9 +101,9 @@ export function ThemeSelectorModal({ themeId, onSelectTheme, onClose }: ThemeSel
           {(
             [
               ['all', `All (${UI_THEMES.length})`],
-              ['light', 'Light (8)'],
-              ['dark', 'Dark (8)'],
-              ['study', 'Study'],
+              ['light', `Light (${UI_THEMES.filter((t) => t.light).length})`],
+              ['dark', `Dark (${UI_THEMES.filter((t) => !t.light).length})`],
+              ['study', `Study (${UI_THEMES.filter((t) => t.category === 'study').length})`],
             ] as const
           ).map(([k, label]) => {
             const active = filter === k;
@@ -145,7 +145,7 @@ export function ThemeSelectorModal({ themeId, onSelectTheme, onClose }: ThemeSel
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span
-                      className="text-[9px] font-bold px-1.5 py-0.5 rounded border inline-flex items-center gap-1"
+                      className="text-[10px] font-bold px-1.5 py-0.5 rounded border inline-flex items-center gap-1"
                       style={{
                         backgroundColor: t.preview.card,
                         borderColor: t.preview.border,
@@ -178,7 +178,7 @@ export function ThemeSelectorModal({ themeId, onSelectTheme, onClose }: ThemeSel
                       />
                     </div>
                     <span
-                      className="text-[8px] font-extrabold px-2 py-0.5 rounded-sm"
+                      className="text-[10px] font-extrabold px-2 py-0.5 rounded-sm"
                       style={{
                         backgroundColor: t.preview.primary,
                         color: t.preview.primaryText,
@@ -197,7 +197,7 @@ export function ThemeSelectorModal({ themeId, onSelectTheme, onClose }: ThemeSel
                     </span>
                   )}
                 </div>
-                <p className="text-[10px] opacity-75 leading-snug mt-0.5">{t.description}</p>
+                <p className="text-[11px] opacity-80 leading-snug mt-0.5">{t.description}</p>
               </button>
             );
           })}

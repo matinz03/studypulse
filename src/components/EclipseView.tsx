@@ -106,7 +106,10 @@ export function EclipseView({ apiFetch, onStudy }: Props) {
     const sync = async () => {
       try {
         const { state: next } = await apiFetch('/api/eclipse');
-        if (mounted) accept(next);
+        if (mounted) {
+          accept(next);
+          setError('');
+        }
       } catch (reason) {
         if (mounted) setError(reason instanceof Error ? reason.message : 'Could not load Eclipse.');
       }
@@ -151,9 +154,13 @@ export function EclipseView({ apiFetch, onStudy }: Props) {
   if (!state) return <section className="eclipse eclipse-loading">
     <h2>Eclipse</h2>
     <p role="status">{error || 'Opening the Citadel…'}</p>
-    {error && <button className="eclipse-primary" onClick={() => {
+    {error && <button className="eclipse-primary" disabled={busy} onClick={() => {
       setError('');
-      void apiFetch('/api/eclipse').then(result => accept(result.state)).catch((reason: Error) => setError(reason.message));
+      setBusy(true);
+      void apiFetch('/api/eclipse')
+        .then(result => accept(result.state))
+        .catch((reason: Error) => setError(reason.message))
+        .finally(() => setBusy(false));
     }}>Try again</button>}
   </section>;
 

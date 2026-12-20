@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { CalendarDays, Send } from 'lucide-react';
+import { CalendarDays, Check, Copy, Send } from 'lucide-react';
 import { ExamPhotoImport } from './ExamPhotoImport';
 import { ExamCallWorkspace } from './ExamCallWorkspace';
+import { MarkdownContent } from './MarkdownContent';
 import type { ExamDateRow } from './examCalls';
 import type { StudyBlock as Block } from './examCallPlanner';
 import { vaultUrl, type LectureContext, type VaultFetch } from './UniversityExamWorkspace';
@@ -39,7 +40,8 @@ async function ask(apiFetch: VaultFetch, messages: Message[], signal: AbortSigna
       buffer = chunks.pop() ?? '';
       for (const chunk of chunks) {
         if (!chunk.startsWith('data: ')) continue;
-        const event = JSON.parse(chunk.slice(6));
+        let event: { type?: string; error?: string; sources?: Source[]; text?: string };
+        try { event = JSON.parse(chunk.slice(6)); } catch { continue; }
         if (event.type === 'error') throw new Error(event.error);
         if (event.type === 'sources' && Array.isArray(event.sources)) sources = event.sources.filter((s: Source) =>
           typeof s.url === 'string' && s.url.startsWith('/') && !s.url.startsWith('//') && !s.url.includes('\\'));
@@ -96,6 +98,7 @@ export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture
   const [history, setHistory] = useState<Message[]>([]);
   const [partial, setPartial] = useState('');
   const [prompt, setPrompt] = useState('');
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -260,15 +263,47 @@ export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture
       </div>}
     </div>}
     {view === 'chat' && <>
+      {history.length === 0 && !busy && !partial && (
+        <div className="vault-actions" role="group" aria-label="Starter prompts">
+          {[
+            lecture ? `Summarize the core concepts of ${lecture.title}` : 'Explain how OSPF and BGP differ',
+            lecture ? `Quiz me with 3 exam-style questions on ${lecture.title}` : 'Quiz me with 3 exam-style IPv4 questions',
+            'List the most common exam traps and how to avoid them',
+          ].map((starter) => (
+            <button key={starter} type="button" onClick={() => setPrompt(starter)}>
+              {starter}
+            </button>
+          ))}
+        </div>
+      )}
       {history.map((item, index) => <div key={index} className="vault-message" data-role={item.role}>
-        <strong>{item.role === 'user' ? 'You' : 'University assistant'}</strong>
-        <p>{item.content}</p>
-        {!!item.sources?.length && <ul>{item.sources.map(source => <li key={source.id}>
-          <a href={university + source.url} target="_blank" rel="noreferrer">[{source.id}] {source.title}</a></li>)}</ul>}
+        <div className="vault-msg-head">
+          <strong>{item.role === 'user' ? 'You' : 'University assistant'}</strong>
+          {item.role === 'assistant' && (
+            <button type="button" aria-label="Copy assistant response" onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(item.content);
+                setCopiedIdx(index);
+                window.setTimeout(() => setCopiedIdx(current => (current === index ? null : current)), 1600);
+              } catch { /* ignore clipboard errors */ }
+            }}>
+              {copiedIdx === index ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+              <span>{copiedIdx === index ? 'Copied' : 'Copy'}</span>
+            </button>
+          )}
+        </div>
+        {item.role === 'assistant' ? <MarkdownContent text={item.content} baseUrl={university} /> : <p>{item.content}</p>}
+        {!!item.sources?.length && <ul className="vault-md-sources">{item.sources.map(source => <li key={source.id}>
+          <a href={university + source.url} target="_blank" rel="noopener noreferrer">[{source.id}] {source.title}</a></li>)}</ul>}
       </div>)}
-      {partial ? <div className="vault-message"><strong>University assistant</strong><p>{partial}</p></div> : busy && <p role="status">Thinking…</p>}
+      {partial ? <div className="vault-message"><strong>University assistant</strong><MarkdownContent text={partial} baseUrl={university} /></div> : busy && <p role="status">Thinking…</p>}
       <form className="vault-stack" onSubmit={send}>
-        <label>Question<textarea value={prompt} maxLength={4000} rows={3} onChange={event => setPrompt(event.target.value)} placeholder="Explain how OSPF and BGP differ" /></label>
+        <label>Question<textarea value={prompt} maxLength={4000} rows={3} onChange={event => setPrompt(event.target.value)} onKeyDown={event => {
+          if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+            event.preventDefault();
+            if (!busy && prompt.trim()) void send(event as unknown as FormEvent);
+          }
+        }} placeholder="Explain how OSPF and BGP differ (Ctrl+Enter to send)" /></label>
         <div className="vault-actions"><button type="submit" className="vault-primary" disabled={busy || !prompt.trim()}><Send size={16}/> Send</button>
           {history.length > 0 && <button type="button" disabled={busy} onClick={() => setHistory([])}>Clear chat</button>}</div>
       </form>
@@ -291,8 +326,8 @@ export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture
           </select></label>}
           <label>Start date<input type="date" min={dateText(new Date())} required value={first} onChange={e => setFirst(e.target.value)} /></label>
           <label>Available from<input type="time" required value={time} onChange={e => setTime(e.target.value)} /></label>
-          <label>Minutes per block<input type="number" min={5} max={240} required value={minutes} onChange={e => setMinutes(e.target.valueAsNumber)} /></label>
-          <label>Days to plan<input type="number" min={1} max={14} required value={days} onChange={e => setDays(e.target.valueAsNumber)} /></label>
+          <label>Minutes per block<input type="number" min={5} max={240} required value={minutes} onChange={e => { if (Number.isFinite(e.target.valueAsNumber)) setMinutes(e.target.valueAsNumber); }} /></label>
+          <label>Days to plan<input type="number" min={1} max={14} required value={days} onChange={e => { if (Number.isFinite(e.target.valueAsNumber)) setDays(e.target.valueAsNumber); }} /></label>
         </div>
         <label className="vault-check"><input type="checkbox" checked={weekdays} onChange={e => setWeekdays(e.target.checked)} /> Weekdays only</label>
         <div className="vault-actions"><button type="submit" className="vault-primary" disabled={busy}>Draft study plan</button></div>

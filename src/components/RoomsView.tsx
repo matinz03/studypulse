@@ -211,11 +211,11 @@ export function RoomsView({
     const url = `${window.location.origin}/?invite=${currentRoom.inviteCode}`;
     try {
       await navigator.clipboard.writeText(url);
+      setCopiedInvite(true);
+      window.setTimeout(() => setCopiedInvite(false), 2000);
     } catch {
-      // fallback ignore
+      window.prompt('Copy this invite link:', url);
     }
-    setCopiedInvite(true);
-    window.setTimeout(() => setCopiedInvite(false), 2000);
   }
 
   async function handleDelete(roomId: number) {
@@ -353,7 +353,7 @@ export function RoomsView({
                     key={c}
                     type="button"
                     onClick={() => setAccent(c)}
-                    className={`w-5 h-5 rounded-full border border-white/25 cursor-pointer ${
+                    className={`w-5 h-5 rounded-full border border-[var(--studio-border)] cursor-pointer ${
                       accent === c ? 'ring-2 ring-white scale-110' : 'opacity-70'
                     }`}
                     style={{ backgroundColor: c }}
@@ -511,7 +511,7 @@ export function RoomsView({
                     />
                     {room.activeCount} live
                   </span>
-                  {rooms.length > 1 && onDeleteRoom && (
+                  {rooms.length > 1 && onDeleteRoom && room.createdBy === currentUserId && (
                     <button
                       type="button"
                       aria-label={`Delete room ${room.name}`}
@@ -589,7 +589,7 @@ export function RoomsView({
                   title="Copy shareable room invite link"
                   className="h-9 px-2.5 rounded-xl sp-badge text-[11px] font-bold flex items-center gap-1 cursor-pointer hover:text-white transition"
                 >
-                  {copiedInvite ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Link2 className="w-3.5 h-3.5" />}
+                  {copiedInvite ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Link2 className="w-3.5 h-3.5" />}
                   <span>{copiedInvite ? 'Copied' : 'Invite'}</span>
                 </button>
               )}
@@ -608,7 +608,7 @@ export function RoomsView({
                   <span className="hidden sm:inline">{currentRoom.quietMode ? 'Quiet' : 'Open'}</span>
                 </button>
               )}
-              {rooms.length > 1 && onDeleteRoom && (
+              {rooms.length > 1 && onDeleteRoom && currentRoom.createdBy === currentUserId && (
                 <button
                   type="button"
                   aria-label="Delete current room"
@@ -642,7 +642,7 @@ export function RoomsView({
 
           {/* Synchronized Group Pomodoro Clock + Co-Op Weekly Raid Boss */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-3 relative z-10">
-            <div className="rounded-2xl p-3 sp-inset border border-white/10 flex items-center justify-between gap-2">
+            <div className="rounded-2xl p-3 sp-inset border border-[var(--studio-border)] flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
                   <Timer className="w-3 h-3" /> Synced Room Clock
@@ -666,7 +666,7 @@ export function RoomsView({
             {currentRoom.raid && (
               <div className="rounded-2xl p-3 sp-inset border border-rose-500/35 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-rose-300 truncate">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-rose-500 truncate">
                     🌑 Active Nightmare Gate Siege
                   </div>
                   {onRaidStrike && (
@@ -684,7 +684,7 @@ export function RoomsView({
                 <div className="text-xs font-extrabold text-white truncate">
                   {currentRoom.raid.bossIcon} {currentRoom.raid.bossName}
                 </div>
-                <div className="h-2 rounded-full bg-white/10 overflow-hidden border border-white/10">
+                <div className="h-2 rounded-full bg-[var(--studio-border)] overflow-hidden border border-[var(--studio-border)]">
                   <div
                     className="h-full rounded-full transition-all bg-gradient-to-r from-rose-600 via-rose-500 to-amber-400"
                     style={{
@@ -798,7 +798,7 @@ export function RoomsView({
 
           {/* Floating Emoji Cheer Dock & Room Break Lounge Chat (Quiet Mode aware) */}
           {currentRoom.quietMode && syncPhase === 'focus' ? (
-            <div className="mt-4 p-4 rounded-2xl sp-inset border border-white/15 text-center space-y-1.5 relative z-10">
+            <div className="mt-4 p-4 rounded-2xl sp-inset border border-[var(--studio-border)] text-center space-y-1.5 relative z-10">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full sp-badge text-[11px] font-bold text-slate-200">
                 <BellOff className="w-3.5 h-3.5" />
                 <span>Silent Sanctuary Active</span>
@@ -809,13 +809,13 @@ export function RoomsView({
             </div>
           ) : (
             <>
-              <div className="mt-4 pt-3 border-t border-white/10 relative z-10">
+              <div className="mt-4 pt-3 border-t border-[var(--studio-border)] relative z-10">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1">
                     <Sparkles className="w-3.5 h-3.5" />
                     Send Silent Room Cheer
                   </span>
-                  <span className="text-[10px] text-slate-500">Live WebSocket</span>
+                  <span className="text-[11px] text-[var(--sp-fg-muted)]">Live WebSocket</span>
                 </div>
                 <div className="grid grid-cols-6 gap-1.5">
                   {CHEERS.map((emoji) => (
@@ -824,6 +824,7 @@ export function RoomsView({
                       whileTap={{ scale: 0.82 }}
                       whileHover={{ scale: 1.08 }}
                       type="button"
+                      aria-label={`Send ${emoji} cheer`}
                       onClick={() => onSendCheer(emoji)}
                       className="py-2 rounded-xl sp-badge hover:opacity-90 text-lg cursor-pointer"
                     >
@@ -834,7 +835,7 @@ export function RoomsView({
               </div>
 
               {onSendRoomChat && (
-                <div className="mt-4 pt-3 border-t border-white/10 relative z-10 space-y-2">
+                <div className="mt-4 pt-3 border-t border-[var(--studio-border)] relative z-10 space-y-2">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="font-semibold text-slate-300 flex items-center gap-1.5">
                       <MessageSquare className="w-3.5 h-3.5 opacity-80" /> Room Lounge Chat

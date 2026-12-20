@@ -5,7 +5,7 @@ import { Alert, AppState, Linking, StyleSheet, type NativeSyntheticEvent, type V
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 type SiteTheme = { background: string; light: boolean };
-const androidDownloads = 'https://v2.study.matinz03.tech/android/';
+const androidDownloads = 'https://study.matinz03.tech/android/';
 const focusModule = requireNativeModule<{ getInstalledVersionCode(): number }>('FocusAndroid');
 const StudyPulseWeb = requireNativeView<ViewProps & {
   focusRequest: number;
@@ -13,7 +13,7 @@ const StudyPulseWeb = requireNativeView<ViewProps & {
 }>('FocusAndroid');
 
 export default function App() {
-  const [theme, setTheme] = useState<SiteTheme>({ background: '#111511', light: false });
+  const [theme, setTheme] = useState<SiteTheme>({ background: '#101411', light: false });
   const [focusRequest, requestFocus] = useState(0);
 
   useEffect(() => {

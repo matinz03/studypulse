@@ -379,6 +379,10 @@ export function ShadowSlave3DCanvas({
     const focalPoint = new THREE.Vector3();
     const heroTargetPos = new THREE.Vector3();
     const animate = () => {
+      if (document.hidden) {
+        rafId = window.requestAnimationFrame(animate);
+        return;
+      }
       const still = motionPreference.matches;
       const t = still ? 0 : clock.getElapsedTime();
       const { shadowSlave: ss, viewMode: mode, survey: map } = stateRef.current;
@@ -681,7 +685,7 @@ export function ShadowSlave3DCanvas({
 
   if (webglUnavailable) {
     return (
-      <div data-tone="dark" style={{ backgroundImage: `linear-gradient(#0006,#0009),url(${art})`, backgroundSize: 'cover', backgroundPosition: 'center' }} className="w-full aspect-[16/10] rounded-2xl bg-slate-950 border border-white/15 flex flex-col items-center justify-center p-4 text-center space-y-2">
+      <div data-tone="dark" style={{ backgroundImage: `linear-gradient(#0006,#0009),url(${art})`, backgroundSize: 'cover', backgroundPosition: 'center' }} className="w-full aspect-[16/10] rounded-2xl bg-slate-950 border border-[var(--studio-border)] flex flex-col items-center justify-center p-4 text-center space-y-2">
         <div className="text-2xl">{shadowSlave.aspect.icon}</div>
         <div className="text-xs font-extrabold text-white">
           {viewMode === 'soul_sea' ? 'Soul Sea & Spellweave Loom' : shadowSlave.currentAct.title}

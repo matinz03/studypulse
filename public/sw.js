@@ -15,15 +15,18 @@ self.addEventListener('push', (event) => {
   }
 
   const title = payload.title || '⏰ Time Is Up!';
+  const rawUrl = payload.data && typeof payload.data.url === 'string' && payload.data.url.startsWith('/') && !payload.data.url.startsWith('//')
+    ? payload.data.url
+    : '/';
   const options = {
-    body: payload.body || 'Your focus block is complete.',
+    body: String(payload.body || 'Your focus block is complete.').slice(0, 240),
     icon: '/icon.svg',
     badge: '/icon.svg',
-    tag: payload.tag || 'studypulse-timer',
+    tag: String(payload.tag || 'studypulse-timer').slice(0, 64),
     renotify: true,
     requireInteraction: true,
     vibrate: [250, 100, 250, 100, 400],
-    data: payload.data || { url: '/' },
+    data: { ...(payload.data && typeof payload.data === 'object' ? payload.data : {}), url: rawUrl },
     actions: [
       { action: 'open', title: 'Log & Claim XP' },
       { action: 'break', title: '5m Break' },
@@ -34,6 +37,7 @@ self.addEventListener('push', (event) => {
 });
 
 self.addEventListener('message', (event) => {
+  if (event.source && typeof event.source.url === 'string' && !event.source.url.startsWith(self.location.origin)) return;
   if (event.data && event.data.type === 'SHOW_LOCAL_NOTIFICATION') {
     const p = event.data.payload || {};
     event.waitUntil(

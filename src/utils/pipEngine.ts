@@ -521,7 +521,6 @@ export function renderCanvasHudToContext(
   ctx.fillStyle = palette.muted;
   ctx.font = `600 ${Math.round(h * 0.054)}px ${font}`;
   if (s.taskTitle) ctx.fillText(s.taskTitle, pad, Math.round(h * 0.70), columnWidth);
-  ctx.fillText(`${s.purityPct}% purity`, pad, Math.round(h * 0.83), w * 0.3);
   const message = s.toastText || (s.roomPeersCount ? `${s.roomPeersCount} studying in room` : '');
   ctx.textAlign = 'right';
   ctx.fillText(message, w - pad, Math.round(h * 0.83), w * 0.61);
@@ -819,7 +818,6 @@ class FloatingPipEngine {
         </div>
         <div class="pip-footer">
           <div class="pip-meta">
-            <span id="sp-purity" class="pip-purity"></span>
             <span id="sp-room" class="pip-room" hidden></span>
             <span id="sp-toast" class="pip-toast" role="status" hidden></span>
           </div>
@@ -921,7 +919,6 @@ class FloatingPipEngine {
     setText('sp-subject', pipSubject(s));
     setText('sp-clock', s.clockText);
     setText('sp-task', s.taskTitle, true);
-    setText('sp-purity', `${s.purityPct}% purity`);
     setText('sp-room', !s.toastText && s.roomPeersCount ? `${s.roomPeersCount} studying in room` : '', true);
     setText('sp-toast', s.toastText || '', true);
     doc.getElementById('sp-subject')?.setAttribute('title', pipSubject(s));
@@ -958,7 +955,7 @@ class FloatingPipEngine {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: `${s.clockText} • ${s.subjectName}`,
         artist: s.taskTitle || `${focus.label} (${s.modeLabel})`,
-        album: `Purity ${s.purityPct}% · Lv.${Math.max(1, s.heroLevel)}`,
+        album: `Lv.${Math.max(1, s.heroLevel)}`,
       });
       navigator.mediaSession.playbackState = s.isRunning ? 'playing' : 'paused';
     } catch {

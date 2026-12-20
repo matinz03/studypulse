@@ -19,7 +19,7 @@ const RARITY_STYLES: Record<ItemRarity, { badge: string; bar: string; label: str
   rare: { badge: 'rarity-rare', bar: '#0ea5e9', label: 'Rare' },
   epic: { badge: 'rarity-epic', bar: '#a855f7', label: 'Epic' },
   legendary: { badge: 'rarity-legendary', bar: '#f59e0b', label: 'Legendary' },
-  mythic: { badge: 'border-rose-500/70 bg-rose-500/15 text-rose-200', bar: '#f43f5e', label: 'Mythic' },
+  mythic: { badge: 'border-rose-500/60 bg-rose-500/15 text-[var(--sp-fg)]', bar: '#f43f5e', label: 'Mythic' },
 };
 
 function formatResetCountdown(sec: number) {
@@ -276,7 +276,7 @@ export function StorePanel({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1">
                     <span className="text-xs font-bold text-white truncate">{item.name}</span>
-                    <span className={`px-1.5 py-0.5 rounded-md border text-[8.5px] font-bold uppercase ${rar.badge}`}>
+                    <span className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold uppercase ${rar.badge}`}>
                       {rar.label}
                     </span>
                     {item.effectBadge && !compact && (
@@ -285,11 +285,11 @@ export function StorePanel({
                       </span>
                     )}
                   </div>
-                  <div className={`text-[10px] text-slate-400 ${compact ? 'line-clamp-1' : 'line-clamp-2'} mt-0.5`}>
+                  <div className={`text-[11px] text-[var(--sp-fg-muted)] ${compact ? 'line-clamp-1' : 'line-clamp-2'} mt-0.5`}>
                     {item.desc}
                   </div>
                   {item.maxPerPeriod !== null && (
-                    <div className="text-[9px] font-mono-num text-slate-500 mt-0.5">
+                    <div className="text-[10px] font-mono-num text-[var(--sp-fg-muted)] mt-0.5">
                       Stock: {item.remaining}/{item.maxPerPeriod} remaining
                     </div>
                   )}

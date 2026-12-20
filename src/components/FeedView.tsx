@@ -3,7 +3,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   MessageCircle,
   Send,
-  ShieldCheck,
   Sparkles,
   Flame,
   Clock,
@@ -346,7 +345,7 @@ export function FeedView({
 
                 {/* Inline Topic + Note Editor for Own Posts */}
                 {isEditing && onUpdateSession && (
-                  <div className="mb-3 p-3 rounded-2xl sp-inset border border-white/15 space-y-2">
+                  <div className="mb-3 p-3 rounded-2xl sp-inset border border-[var(--studio-border)] space-y-2">
                     {subjects.length > 0 && (
                       <div className="flex flex-wrap gap-1">
                         {subjects.map((sub) => (
@@ -421,28 +420,20 @@ export function FeedView({
                 )}
 
                 {/* Session Stat Strip */}
-                <div className="grid grid-cols-3 gap-2 p-2.5 rounded-2xl sp-inset mb-3">
+                <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl sp-inset mb-3">
                   <div>
-                    <div className="text-[10px] uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                      <Clock className="w-3 h-3" /> Focus
+                    <div className="text-xs uppercase tracking-wider text-[var(--sp-fg-muted)] flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5" aria-hidden="true" /> Focus
                     </div>
-                    <div className="font-mono-num text-sm font-extrabold text-white mt-0.5">
+                    <div className="font-mono-num text-base font-extrabold text-[var(--sp-fg)] mt-0.5">
                       {formatDurationBadge(item.durationSec)}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                      <ShieldCheck className="w-3 h-3" /> Purity
+                    <div className="text-xs uppercase tracking-wider text-[var(--sp-fg-muted)] flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5" aria-hidden="true" /> Earned
                     </div>
-                    <div className="font-mono-num text-sm font-extrabold text-white mt-0.5">
-                      {item.purityPct}%
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                      <Sparkles className="w-3 h-3" /> Earned
-                    </div>
-                    <div className="font-mono-num text-sm font-extrabold text-white mt-0.5">
+                    <div className="font-mono-num text-base font-extrabold text-[var(--sp-fg)] mt-0.5">
                       +{item.xpEarned} XP
                     </div>
                   </div>
@@ -456,11 +447,6 @@ export function FeedView({
 
                 {/* Milestone Pills */}
                 <div className="flex flex-wrap gap-1 mb-2.5">
-                  {item.purityPct >= 95 && (
-                    <span className="px-2 py-0.5 rounded-full sp-success-pill text-[10px] font-bold inline-flex items-center gap-1">
-                      <ShieldCheck className="w-3 h-3" /> 95%+ Laser Lock
-                    </span>
-                  )}
                   {item.durationSec >= 2700 && (
                     <span className="px-2 py-0.5 rounded-full sp-badge text-[10px] font-bold inline-flex items-center gap-1">
                       <Clock className="w-3 h-3" /> Deep Block
@@ -507,7 +493,7 @@ export function FeedView({
                       initial={{ opacity: 0, height: 0 }}
                       animate={{ opacity: 1, height: 'auto' }}
                       exit={{ opacity: 0, height: 0 }}
-                      className="mt-3 pt-3 border-t border-white/10 space-y-2 overflow-hidden"
+                      className="mt-3 pt-3 border-t border-[var(--studio-border)] space-y-2 overflow-hidden"
                     >
                       {item.comments.map((c) => (
                         <div key={c.id} className="flex items-start gap-2 text-xs">

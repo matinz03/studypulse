@@ -22,14 +22,15 @@ import java.io.IOException
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
-internal const val SITE_ORIGIN = "https://v2.study.matinz03.tech"
+internal const val SITE_ORIGIN = "https://study.matinz03.tech"
 
 internal class FocusTimerRuntime(private val context: Context) {
   private val preferences = context.getSharedPreferences("focus_timer_runtime", Context.MODE_PRIVATE)
   private val alarms = context.getSystemService(AlarmManager::class.java)
   val alerts = FocusTimerAlert(context)
 
-  private fun current(): JSONObject? = preferences.getString("timer", null)?.let(::JSONObject)
+  private fun parseJson(raw: String?): JSONObject? = raw?.let { runCatching { JSONObject(it) }.getOrNull() }
+  private fun current(): JSONObject? = parseJson(preferences.getString("timer", null))
   fun result(): String? = preferences.getString("result", null)
 
   fun receive(value: JSONObject) = synchronized(lock) {
@@ -39,7 +40,7 @@ internal class FocusTimerRuntime(private val context: Context) {
     val control = value.optJSONObject("control")
     val revision = control?.optLong("revision") ?: 0L
     val localRevision = current?.optJSONObject("control")?.optLong("revision") ?: 0L
-    val previousResult = result()?.let(::JSONObject)
+    val previousResult = parseJson(result())
     if (key.isNotEmpty() && previousResult?.optString("id") == key &&
         previousResult.optLong("revision") > revision && timer.status != "idle") return@synchronized
     if (key.isNotEmpty() && current?.optString("timerId") == key && localRevision > revision && timer.status != "idle") return@synchronized

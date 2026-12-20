@@ -105,7 +105,7 @@ export function StudyFilters({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2"><Filter size={15} aria-hidden="true" /> Study filters</h2>
         {hasSelection && (
-          <button type="button" className="studio-text-button" onClick={() => onSubjectChange('')}>
+          <button type="button" className="studio-text-button" onClick={() => { onSubjectChange(''); onSubcategoryChange(''); }}>
             Clear filters
           </button>
         )}

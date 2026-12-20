@@ -137,7 +137,7 @@ export function FocusSpirit({
         {isRunning && <circle cx="32" cy="34" r="3" fill={stage.primary} />}
       </motion.svg>
 
-      <span className="mt-1 font-mono-num text-[9px] font-bold tracking-[0.16em] uppercase text-slate-400">
+      <span className="mt-1 font-mono-num text-[11px] font-bold tracking-[0.12em] uppercase text-slate-400">
         {stage.label}
       </span>
     </div>

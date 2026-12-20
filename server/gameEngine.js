@@ -2274,9 +2274,10 @@ export function dungeonMove(db, user, userStats, dx, dy) {
   const profile = ensureGameProfile(db, user.id);
   if (profile.mode !== 'dungeon' || !profile.dungeon_state_json) throw new Error('Not inside a dungeon');
   if (profile.active_encounter_json) throw new Error('Finish the current encounter first');
-  if (Math.abs(dx) + Math.abs(dy) !== 1) throw new Error('Move 1 tile orthogonally');
+  if (!Number.isInteger(dx) || !Number.isInteger(dy) || Math.abs(dx) + Math.abs(dy) !== 1) throw new Error('Move 1 tile orthogonally');
 
-  const dungeon = JSON.parse(profile.dungeon_state_json);
+  const dungeon = parseJsonSafe(profile.dungeon_state_json, null);
+  if (!dungeon || !Array.isArray(dungeon.tiles) || !dungeon.tiles.length) throw new Error('Dungeon state unavailable');
   const nx = dungeon.playerX + dx;
   const ny = dungeon.playerY + dy;
   if (nx < 0 || ny < 0 || nx >= dungeon.tiles[0].length || ny >= dungeon.tiles.length) {
@@ -2439,7 +2440,8 @@ export function dungeonSearch(db, user, userStats) {
   if (profile.mode !== 'dungeon' || !profile.dungeon_state_json) throw new Error('Not inside a dungeon');
   if (profile.active_encounter_json) throw new Error('Finish the current encounter first');
 
-  const dungeon = JSON.parse(profile.dungeon_state_json);
+  const dungeon = parseJsonSafe(profile.dungeon_state_json, null);
+  if (!dungeon || !Array.isArray(dungeon.tiles)) throw new Error('Dungeon state unavailable');
   const rawItems = db.prepare('SELECT * FROM game_items WHERE user_id = ? AND equipped = 1').all(user.id);
   const heroStats = computeHeroStats(profile, rawItems, computeStudyBonuses(user, userStats));
   let quests = parseJsonSafe(profile.active_quests_json, []);
@@ -2523,7 +2525,8 @@ export function dungeonUseTorch(db, user, userStats) {
   if (profile.mode !== 'dungeon' || !profile.dungeon_state_json) throw new Error('Not inside a dungeon');
   if ((profile.torches || 0) < 1) throw new Error('Out of Torches! Craft at Lyra’s or buy in the Store.');
 
-  const dungeon = JSON.parse(profile.dungeon_state_json);
+  const dungeon = parseJsonSafe(profile.dungeon_state_json, null);
+  if (!dungeon || !Array.isArray(dungeon.tiles)) throw new Error('Dungeon state unavailable');
   const rawItems = db.prepare('SELECT * FROM game_items WHERE user_id = ? AND equipped = 1').all(user.id);
   const heroStats = computeHeroStats(profile, rawItems, computeStudyBonuses(user, userStats));
 
@@ -2531,9 +2534,10 @@ export function dungeonUseTorch(db, user, userStats) {
   updateDungeonFov(dungeon, heroStats.visionRadius, heroStats.intuition);
   const nextLogs = appendLogs(profile, ['🔥 Lit a fresh Dungeon Torch — warm light chases back the Fog!']);
 
-  db.prepare(`
-    UPDATE game_profiles SET torches = torches - 1, dungeon_state_json = ?, last_log_json = ?, updated_at = ? WHERE user_id = ?
+  const upd = db.prepare(`
+    UPDATE game_profiles SET torches = torches - 1, dungeon_state_json = ?, last_log_json = ?, updated_at = ? WHERE user_id = ? AND torches >= 1
   `).run(JSON.stringify(dungeon), nextLogs, Date.now(), user.id);
+  if (!upd.changes) throw new Error('Out of Torches! Craft at Lyra’s or buy in the Store.');
 
   return { game: buildGameState(db, user, userStats), events: [{ kind: 'heal', target: 'hero', text: '+55 TORCH' }] };
 }
@@ -2541,7 +2545,8 @@ export function dungeonUseTorch(db, user, userStats) {
 export function dungeonExtract(db, user, userStats) {
   const profile = ensureGameProfile(db, user.id);
   if (profile.mode !== 'dungeon' || !profile.dungeon_state_json) throw new Error('Not in dungeon');
-  const dungeon = JSON.parse(profile.dungeon_state_json);
+  const dungeon = parseJsonSafe(profile.dungeon_state_json, null);
+  if (!dungeon) throw new Error('Dungeon state unavailable');
   const onStairs = dungeon.playerX === dungeon.entranceX && dungeon.playerY === dungeon.entranceY;
   if (!onStairs && !dungeon.bossDefeated) {
     throw new Error('Walk back to the Extraction Stairs (🚪) or slay the Floor Boss to extract safely!');
@@ -3244,7 +3249,7 @@ export function resolvePuzzleChoice(db, user, userStats, optionIndex) {
   const encounter = parseJsonSafe(profile.active_encounter_json, null);
   if (!encounter || encounter.type !== 'riddle') throw new Error('No active riddle pillar');
 
-  const dungeon = profile.mode === 'dungeon' && profile.dungeon_state_json ? JSON.parse(profile.dungeon_state_json) : null;
+  const dungeon = profile.mode === 'dungeon' ? parseJsonSafe(profile.dungeon_state_json, null) : null;
   const riddle = DUNGEON_RIDDLES.find((r) => r.id === encounter.riddleId) || DUNGEON_RIDDLES[0];
   const rawItems = db.prepare('SELECT * FROM game_items WHERE user_id = ? AND equipped = 1').all(user.id);
   const heroStats = computeHeroStats(profile, rawItems, computeStudyBonuses(user, userStats));
@@ -3540,7 +3545,7 @@ export function resolveStudyCast(db, user, userStats, { cardId, selectedIndex, g
   }
 
   if (encounter?.type === 'riddle') {
-    const dungeon = profile.mode === 'dungeon' && profile.dungeon_state_json ? JSON.parse(profile.dungeon_state_json) : null;
+    const dungeon = profile.mode === 'dungeon' ? parseJsonSafe(profile.dungeon_state_json, null) : null;
     const rawItems = db.prepare('SELECT * FROM game_items WHERE user_id = ? AND equipped = 1').all(user.id);
     const heroStats = computeHeroStats(ensureGameProfile(db, user.id), rawItems, computeStudyBonuses(refreshedUser, userStats));
     let droppedItem = null;

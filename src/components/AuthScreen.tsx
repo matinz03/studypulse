@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { AudioLines, ArrowRight, Download, Palette } from 'lucide-react';
+import { AudioLines, ArrowRight, Download, Eye, EyeOff, Palette } from 'lucide-react';
 import { User } from '../types';
 import { ThemeId, getThemeMeta } from '../themes';
 
@@ -18,6 +18,7 @@ export function AuthScreen({ onSuccess, themeId, onOpenThemeModal }: AuthScreenP
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [avatar, setAvatar] = useState('🚀');
   const [themeColor, setThemeColor] = useState('#FAFAFA');
   const [loading, setLoading] = useState(false);
@@ -40,8 +41,9 @@ export function AuthScreen({ onSuccess, themeId, onOpenThemeModal }: AuthScreenP
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Authentication failed');
+      const data = await res.json().catch(() => ({} as { error?: string; token?: string; user?: User }));
+      if (!res.ok) throw new Error(data.error || `Authentication failed (${res.status})`);
+      if (!data.token || !data.user) throw new Error('Unexpected server response. Please try again.');
       onSuccess(data.token, data.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong');
@@ -56,6 +58,7 @@ export function AuthScreen({ onSuccess, themeId, onOpenThemeModal }: AuthScreenP
         <div className="studio-brand">
           <span className="studio-mark"><AudioLines aria-hidden="true" /></span>
           <span>StudyPulse</span>
+          <span className="studio-version-badge">v3</span>
         </div>
         <button
           type="button"
@@ -148,7 +151,7 @@ export function AuthScreen({ onSuccess, themeId, onOpenThemeModal }: AuthScreenP
                           aria-label={`Avatar ${em}`}
                           aria-pressed={avatar === em}
                           className={`w-9 h-9 rounded-xl flex items-center justify-center text-lg transition cursor-pointer ${
-                            avatar === em ? 'sp-tab-active scale-105' : 'sp-inset hover:border-white/25'
+                            avatar === em ? 'sp-tab-active scale-105' : 'sp-inset hover:border-[var(--sp-fg-muted)]'
                           }`}
                         >
                           {em}
@@ -163,8 +166,8 @@ export function AuthScreen({ onSuccess, themeId, onOpenThemeModal }: AuthScreenP
                           onClick={() => setThemeColor(c)}
                           aria-label={`Ring color ${c}`}
                           aria-pressed={themeColor === c}
-                          className={`w-6 h-6 rounded-md border border-white/25 transition cursor-pointer ${
-                            themeColor === c ? 'ring-2 ring-white ring-offset-2 ring-offset-zinc-950 scale-105' : 'opacity-70'
+                          className={`w-6 h-6 rounded-md border border-[var(--studio-border)] transition cursor-pointer ${
+                            themeColor === c ? 'ring-2 ring-[var(--sp-fg)] ring-offset-2 ring-offset-[var(--studio-bg)] scale-105' : 'opacity-70'
                           }`}
                           style={{ backgroundColor: c }}
                         />
@@ -177,18 +180,30 @@ export function AuthScreen({ onSuccess, themeId, onOpenThemeModal }: AuthScreenP
 
             <div>
               <label htmlFor="auth-password">Password</label>
-              <input
-                id="auth-password"
-                name="password"
-                type="password"
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                required
-                minLength={4}
-                placeholder="At least 4 characters"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl sp-input text-sm transition"
-              />
+              <div className="relative">
+                <input
+                  id="auth-password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                  required
+                  minLength={4}
+                  maxLength={256}
+                  placeholder="At least 4 characters"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full px-3.5 py-2.5 pr-12 rounded-xl sp-input text-sm transition"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  className="absolute inset-y-0 right-1 my-auto w-10 h-10 rounded-lg grid place-items-center text-[var(--sp-fg-muted)] hover:text-[var(--sp-fg)] cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+                </button>
+              </div>
             </div>
 
             {error && (

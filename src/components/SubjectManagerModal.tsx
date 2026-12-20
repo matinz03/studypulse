@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { ArrowDown, ArrowUp, Check, GitMerge, Pencil, Trash2, X } from 'lucide-react';
@@ -57,6 +57,14 @@ export function SubjectManagerModal({
   const [busyId, setBusyId] = useState<number | null>(null);
 
   const minsByName = new Map(subjectBreakdown.map((s) => [s.name.toLowerCase(), s.minutes]));
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && busyId === null) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [busyId, onClose]);
 
   async function moveSubject(index: number, dir: -1 | 1) {
     if (!onReorderSubjects) return;
@@ -145,7 +153,7 @@ export function SubjectManagerModal({
             const targets = subjects.filter((t) => t.id !== sub.id);
 
             return (
-              <div key={sub.id} className="p-3 rounded-2xl sp-inset border border-white/10 space-y-2.5">
+              <div key={sub.id} className="p-3 rounded-2xl sp-inset border border-[var(--studio-border)] space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     {onReorderSubjects && (
@@ -254,7 +262,7 @@ export function SubjectManagerModal({
                 </div>
 
                 {isEditing && (
-                  <div className="pt-2 border-t border-white/10 space-y-2">
+                  <div className="pt-2 border-t border-[var(--studio-border)] space-y-2">
                     <input
                       type="text"
                       maxLength={32}
@@ -283,8 +291,8 @@ export function SubjectManagerModal({
                           key={c}
                           type="button"
                           onClick={() => setEditColor(c)}
-                          className={`w-6 h-6 rounded-full border border-white/25 cursor-pointer ${
-                            editColor.toUpperCase() === c.toUpperCase() ? 'ring-2 ring-white scale-110' : 'opacity-75'
+                          className={`w-6 h-6 rounded-full border border-[var(--studio-border)] cursor-pointer ${
+                            editColor.toUpperCase() === c.toUpperCase() ? 'ring-2 ring-[var(--sp-fg)] scale-110' : 'opacity-75'
                           }`}
                           style={{ backgroundColor: c }}
                           aria-label={`Color ${c}`}
@@ -322,7 +330,7 @@ export function SubjectManagerModal({
                 )}
 
                 {isMerging && targets.length > 0 && (
-                  <div className="pt-2 border-t border-white/10 space-y-2">
+                  <div className="pt-2 border-t border-[var(--studio-border)] space-y-2">
                     <div className="text-[11px] text-slate-300">
                       Move all study logs and tasks from <strong>{sub.name}</strong> into:
                     </div>
@@ -359,7 +367,7 @@ export function SubjectManagerModal({
                 )}
 
                 {isConfirmDel && (
-                  <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+                  <div className="pt-2 border-t border-[var(--studio-border)] flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] text-slate-300">
                       Remove &ldquo;{sub.name}&rdquo;? Existing history logs remain untouched.
                     </span>

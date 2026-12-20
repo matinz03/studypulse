@@ -213,7 +213,7 @@ export function CompeteView({
           onClick={() => setScope((s) => (s === 'all' ? 'friends' : 'all'))}
           aria-pressed={scope === 'friends'}
           className={`shrink-0 px-3 py-2.5 rounded-2xl text-xs font-bold border cursor-pointer transition ${
-            scope === 'friends' ? 'sp-btn-primary' : 'glass-card hover:border-white/25'
+            scope === 'friends' ? 'sp-btn-primary' : 'glass-card hover:border-[var(--sp-fg-muted)]'
           }`}
         >
           {scope === 'friends' ? 'Friends Only' : 'Everyone'}
@@ -282,7 +282,7 @@ export function CompeteView({
                     {isFirst && <Crown className="w-5 h-5 text-white mx-auto mb-0.5" />}
                     <div
                       className={`w-12 h-12 rounded-2xl flex items-center justify-center text-2xl sp-inset border-2 ${
-                        entry.isSelf ? 'border-white' : 'border-white/20'
+                        entry.isSelf ? 'border-[var(--sp-accent)]' : 'border-[var(--studio-border)]'
                       }`}
                     >
                       {entry.avatar}
@@ -386,7 +386,7 @@ export function CompeteView({
                     className="h-full"
                     style={{ backgroundColor: 'var(--sp-accent)' }}
                   />
-                  <div className="flex-1 h-full bg-zinc-600/40" />
+                  <div className="flex-1 h-full bg-[var(--studio-border)]" />
                 </div>
 
                 <motion.button
@@ -462,7 +462,7 @@ export function CompeteView({
             <div
               key={entry.id}
               className={`flex items-center justify-between p-2.5 rounded-2xl transition border ${
-                entry.isSelf ? 'sp-tab-active' : 'sp-inset border-white/5'
+                entry.isSelf ? 'sp-tab-active' : 'sp-inset border-[var(--studio-border)]'
               }`}
             >
               <div className="flex items-center gap-3 min-w-0">
@@ -486,7 +486,7 @@ export function CompeteView({
                 <div className="font-mono-num text-xs font-extrabold text-white">
                   {formatStudyActivity(entry.rankSeconds)}
                 </div>
-                <div className="text-[10px] text-slate-500">{entry.sessions} blocks</div>
+                <div className="text-[11px] text-[var(--sp-fg-muted)]">{entry.sessions} blocks</div>
               </div>
             </div>
           ))}
@@ -529,7 +529,7 @@ export function CompeteView({
                     </div>
                     {peer.isOnline && (
                       <span
-                        className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-zinc-950"
+                        className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[var(--studio-raised)]"
                         style={{ backgroundColor: 'var(--sp-accent)' }}
                       />
                     )}

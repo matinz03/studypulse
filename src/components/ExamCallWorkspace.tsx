@@ -89,7 +89,7 @@ export function ExamCallWorkspace({ calls, existing, disabled, onUse, onUpdate }
               {course.included && <div className="vault-fields">
                 <label>Call<select value={course.choice} aria-label={course.title + ' call'} onChange={event => patch(course.title, { choice: Number(event.target.value) })}>
                   <option value={0}>Automatic</option>
-                  {course.calls.filter(call => call.date >= today).map(call => <option key={call.date + call.time} value={call.number}>
+                  {course.calls.filter(call => call.date >= today).map(call => <option key={`${call.number}|${call.date}|${call.time}`} value={call.number}>
                     Call {call.number} · {displayDate(call.date)}
                   </option>)}
                 </select></label>
@@ -141,7 +141,7 @@ export function ExamCallWorkspace({ calls, existing, disabled, onUse, onUpdate }
     {editable.length > 0 && <details className="vault-question">
       <summary>Manage saved calls</summary>
       <div className="vault-stack">
-        {editable.map(call => <div className="vault-call-card vault-fields" key={call.title + call.date + call.time}>
+        {editable.map(call => <div className="vault-call-card vault-fields" key={`${call.title}|${call.date}|${call.time}|${call.status}`}>
           <div><strong>{call.title}</strong><p className="vault-muted">{displayDate(call.date)}{call.time && ' · ' + call.time}</p></div>
           <label>Booking status<select disabled={disabled} value={call.status}
             onChange={event => void change({ ...call, status: event.target.value as CallStatus })}>

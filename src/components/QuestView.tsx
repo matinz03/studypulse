@@ -82,7 +82,7 @@ const RARITY_CLASS: Record<ItemRarity, string> = {
   rare: 'rarity-rare',
   epic: 'rarity-epic',
   legendary: 'rarity-legendary',
-  mythic: 'border-rose-500/80 bg-rose-500/15 text-rose-200 shadow-[0_0_16px_rgba(244,63,94,0.22)]',
+  mythic: 'border-rose-500/80 bg-rose-500/15 text-[var(--sp-fg)] shadow-[0_0_16px_rgba(244,63,94,0.22)]',
 };
 
 const SLOT_LABELS: { slot: GearSlot; label: string; emptyIcon: string }[] = [
@@ -205,8 +205,8 @@ export function QuestView({
                 <span>Shadow Slave</span>
               </h2>
               {overdriveActive && (
-                <span className="px-2 py-0.5 rounded-full bg-sky-500/25 border border-sky-400/60 text-sky-200 text-[10px] font-extrabold flex items-center gap-1 animate-pulse">
-                  <Flame className="w-3 h-3 text-amber-300" />
+                <span className="px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-500/50 text-sky-500 text-[10px] font-extrabold flex items-center gap-1 animate-pulse">
+                  <Flame className="w-3 h-3 text-amber-500" />
                   MEDITATION FOCUS SYNC
                 </span>
               )}
@@ -217,7 +217,7 @@ export function QuestView({
                 <span className="text-slate-400">•</span>
                 <span>{ss.rank} {ss.coreClass.name} ({ss.coreCount} Core{ss.coreCount > 1 ? 's' : ''})</span>
                 <span className="text-slate-400">•</span>
-                <span className="text-amber-200">[{ss.trueName}]</span>
+                <span className="text-amber-500">[{ss.trueName}]</span>
               </div>
             )}
           </div>
@@ -260,9 +260,9 @@ export function QuestView({
 
         {/* Nightmare Spell Whisper & Error Feedback */}
         {actionError && (
-          <div className="p-2 rounded-xl bg-rose-500/20 border border-rose-400/60 text-[11px] font-bold text-rose-200 flex items-center justify-between gap-2">
+          <div className="p-2 rounded-xl bg-rose-500/15 border border-rose-500/50 text-[11px] font-bold text-rose-500 flex items-center justify-between gap-2">
             <span>{actionError}</span>
-            <button type="button" onClick={() => setActionError(null)} className="px-1.5 py-0.5 rounded sp-badge text-[9px] cursor-pointer">
+            <button type="button" onClick={() => setActionError(null)} className="px-1.5 py-0.5 rounded sp-badge text-[10px] cursor-pointer">
               Dismiss
             </button>
           </div>
@@ -270,7 +270,7 @@ export function QuestView({
         {ss && onIdleConfig && <QuestEncounter ss={ss} events={eventSeq} mode={view3dMode} busy={busy}
           act={shadowAction => { void runAction(() => onIdleConfig({shadowAction})); }} />}
         {ss?.lastWhisper && (
-          <div role="status" className="px-3 py-1.5 rounded-xl sp-inset border border-white/10 text-[11px] italic text-slate-200">
+          <div role="status" className="px-3 py-1.5 rounded-xl sp-inset border border-[var(--studio-border)] text-[11px] italic text-[var(--sp-fg)]">
             {ss.lastWhisper}
           </div>
         )}
@@ -306,17 +306,17 @@ export function QuestView({
               <div className="font-mono-num text-xs font-extrabold text-white">
                 {ss.soulFragments} <span className="text-[10px] text-slate-400 font-normal">/ 1,000</span>
               </div>
-              <div className="text-[9px] text-slate-400">Soul Core Saturation</div>
+              <div className="text-[10px] text-[var(--sp-fg-muted)]">Soul Core Saturation</div>
             </div>
             <div className="p-2 rounded-xl sp-inset">
-              <div className="font-mono-num text-xs font-extrabold text-sky-300">
+              <div className="font-mono-num text-xs font-extrabold text-sky-500">
                 ⚡ {ss.soulEssence}/{ss.maxSoulEssence}
               </div>
-              <div className="text-[9px] text-slate-400">❤️ {ss.heroHp}/{ss.heroMaxHp} HP</div>
+              <div className="text-[10px] text-[var(--sp-fg-muted)]">❤️ {ss.heroHp}/{ss.heroMaxHp} HP</div>
             </div>
             <div className="p-2 rounded-xl sp-inset">
-              <div className="font-mono-num text-xs font-extrabold text-amber-300">✦ {profile.shards}</div>
-              <div className="text-[9px] text-slate-400">🪙 {user.coins} Coins</div>
+              <div className="font-mono-num text-xs font-extrabold text-amber-500">✦ {profile.shards}</div>
+              <div className="text-[10px] text-[var(--sp-fg-muted)]">🪙 {user.coins} Coins</div>
             </div>
             <div className="p-2 rounded-xl sp-inset">
               <div
@@ -324,8 +324,8 @@ export function QuestView({
                   ss.sunPhase === 'night'
                     ? 'text-rose-400'
                     : ss.sunPhase === 'dusk'
-                      ? 'text-amber-300'
-                      : 'text-emerald-300'
+                      ? 'text-amber-500'
+                      : 'text-emerald-500'
                 }`}
               >
                 {ss.sunPhase === 'night' ? '🌑 NIGHT TIDE' : ss.sunPhase === 'dusk' ? '🌅 DUSK' : '☀️ DAYLIGHT'}
@@ -374,7 +374,7 @@ export function QuestView({
         {/* Inline University Quiz Overdrive Card */}
         {showStudyQuiz && activeQuizCard && onStudyCast && (
           <div className="p-3 rounded-2xl sp-inset border border-sky-400/40 space-y-2">
-            <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-sky-300">
+            <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-sky-500">
               <span>
                 🎓 {activeQuizCard.subjectName} · {activeQuizCard.conceptTitle} — Answer correctly for +28 Soul Essence, +2 Core Fragments & Memory Drop!
               </span>
@@ -453,7 +453,7 @@ export function QuestView({
 
         {/* Compact Nightmare Spell Chronicle Whispers */}
         {recentLogs.length > 0 && (
-          <div className="p-2.5 rounded-2xl sp-inset space-y-1 text-[11px] text-slate-300 border border-white/10">
+          <div className="p-2.5 rounded-2xl sp-inset space-y-1 text-[11px] text-[var(--sp-fg-muted)] border border-[var(--studio-border)]">
             {recentLogs.slice(0, 3).map((line, idx) => (
               <div key={idx} className={idx === 0 ? 'font-bold text-white' : 'text-slate-400'}>
                 {line}
@@ -464,7 +464,7 @@ export function QuestView({
       </div>
 
       {/* 5 Cohesive Shadow Slave Domain Tabs */}
-      <div className="p-1 rounded-2xl sp-inset grid grid-cols-5 gap-1 border border-white/10">
+      <div className="p-1 rounded-2xl sp-inset grid grid-cols-5 gap-1 border border-[var(--studio-border)]">
         {(
           [
             { key: 'expedition', label: 'Expedition', icon: Swords },
@@ -525,12 +525,12 @@ export function QuestView({
                     disabled={busy || !act.unlocked || isCurrent || !onIdleConfig}
                     onClick={() => onIdleConfig && runAction(() => onIdleConfig({ shadowAction: { type: 'select_act', act: act.act } }))}
                     className={`text-left p-3 rounded-2xl border transition cursor-pointer disabled:opacity-45 ${
-                      isCurrent ? 'sp-tab-active border-amber-400/55' : 'sp-inset border-white/10 hover:border-white/30'
+                      isCurrent ? 'sp-tab-active border-amber-500/55' : 'sp-inset border-[var(--studio-border)] hover:border-[var(--sp-fg-muted)]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-extrabold text-white truncate">{act.title}</span>
-                      <span className="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full sp-badge shrink-0">
+                      <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full sp-badge shrink-0">
                         {act.unlocked ? (isCurrent ? 'Active' : 'Unlocked') : '🔒 Locked'}
                       </span>
                     </div>
@@ -541,21 +541,21 @@ export function QuestView({
             </div>
 
             {/* Rising Black Sea Tactical Cycle Guide */}
-            <div className="p-3 rounded-2xl sp-inset border border-white/10 space-y-1.5">
-              <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+            <div className="p-3 rounded-2xl sp-inset border border-[var(--studio-border)] space-y-1.5">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-500">
                 🌑 Rising Black Sea Survival Doctrine
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[10px]">
                 <div className="p-2 rounded-xl sp-inset border border-sky-400/25">
-                  <div className="font-extrabold text-sky-300">☀️ Daylight (0–49%)</div>
+                  <div className="font-extrabold text-sky-500">☀️ Daylight (0–49%)</div>
                   <div className="text-slate-300 mt-0.5">Low coral plains exposed. Safest window to farm Soul Fragments & hunt lesser abominations.</div>
                 </div>
                 <div className="p-2 rounded-xl sp-inset border border-amber-400/25">
-                  <div className="font-extrabold text-amber-300">🌅 Dusk Tide (50–74%)</div>
+                  <div className="font-extrabold text-amber-500">🌅 Dusk Tide (50–74%)</div>
                   <div className="text-slate-300 mt-0.5">Dark waters surge upward. Ascend to a High Statue node or finish your current encounter.</div>
                 </div>
                 <div className="p-2 rounded-xl sp-inset border border-rose-500/35">
-                  <div className="font-extrabold text-rose-300">🌑 Flooded Night (75–100%)</div>
+                  <div className="font-extrabold text-rose-500">🌑 Flooded Night (75–100%)</div>
                   <div className="text-slate-300 mt-0.5">All Low Coral tiles submerge! Rest at High Statues (⛰️) to avoid abyssal attrition.</div>
                 </div>
               </div>
@@ -577,7 +577,7 @@ export function QuestView({
                 <div
                   key={c.id}
                   className={`p-3 rounded-2xl border space-y-1 ${
-                    c.unlocked ? 'sp-tab-active border-amber-400/40' : 'sp-inset border-white/10 opacity-55'
+                    c.unlocked ? 'sp-tab-active border-amber-500/40' : 'sp-inset border-[var(--studio-border)] opacity-55'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -585,11 +585,11 @@ export function QuestView({
                       <span className="text-base">{c.icon}</span>
                       <span>{c.name}</span>
                     </span>
-                    <span className="text-[9px] font-bold text-amber-200 px-1.5 py-0.5 rounded sp-badge truncate">
+                    <span className="text-[10px] font-bold text-amber-500 px-1.5 py-0.5 rounded sp-badge truncate">
                       [{c.trueName}]
                     </span>
                   </div>
-                  <div className="text-[10px] text-sky-300 font-bold">
+                  <div className="text-[10px] text-sky-500 font-bold">
                     {c.unlocked ? c.role : `Unlocks in Act ${Math.min(3, Math.max(2, ss.arcAct + 1))}`}
                   </div>
                 </div>
@@ -606,8 +606,8 @@ export function QuestView({
           <div className="glass-card rounded-3xl p-4 space-y-3 border border-indigo-400/35">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-indigo-200 flex items-center gap-1.5">
-                  <Waves className="w-4 h-4 text-sky-300" />
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-indigo-500 flex items-center gap-1.5">
+                  <Waves className="w-4 h-4 text-sky-500" />
                   Soul Sea • {ss.coreCount} Eclipsed Core{ss.coreCount > 1 ? 's' : ''} ({ss.coreClass.name})
                 </h3>
                 <p className="text-[11px] text-slate-300 mt-0.5">
@@ -628,7 +628,7 @@ export function QuestView({
                 <span className="text-slate-300">Core Fragment Saturation</span>
                 <span className="font-mono-num text-white">{ss.soulFragments} / 1,000 Fragments</span>
               </div>
-              <div className="w-full h-2.5 rounded-full bg-white/10 overflow-hidden">
+              <div className="w-full h-2.5 rounded-full bg-[var(--studio-border)] overflow-hidden">
                 <div
                   className="h-full rounded-full transition-all"
                   style={{
@@ -643,10 +643,10 @@ export function QuestView({
           {/* Woven Memories */}
           <div className="glass-card rounded-3xl p-4 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-amber-200">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-amber-500">
                 🧵 Spellweave Memories ({ss.memories.length})
               </h3>
-              <span className="font-mono-num text-[11px] font-bold text-amber-300">
+              <span className="font-mono-num text-[11px] font-bold text-amber-500">
                 {ss.spellweaveStrings} Golden Strings • ✦ {profile.shards} Shards
               </span>
             </div>
@@ -656,7 +656,7 @@ export function QuestView({
                 <div key={mem.id} className="p-3 rounded-2xl sp-inset border border-amber-400/30 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="text-xs font-extrabold text-white truncate">
-                      {mem.icon} {mem.name} <span className="text-amber-300">Weave Lv.{mem.weaveLevel}</span>
+                      {mem.icon} {mem.name} <span className="text-amber-500">Weave Lv.{mem.weaveLevel}</span>
                     </div>
                     {onIdleConfig && (
                       <button
@@ -672,7 +672,7 @@ export function QuestView({
                     )}
                   </div>
                   <div className="text-[10px] text-slate-300 leading-snug">{mem.enchantment}</div>
-                  <div className="text-[10px] font-mono-num text-sky-300 font-bold">
+                  <div className="text-[10px] font-mono-num text-sky-500 font-bold">
                     ⚔️ +{mem.effectiveAtk} ATK • 🛡️ +{mem.effectiveDef} DEF • Durability {mem.durability}%
                   </div>
                 </div>
@@ -682,7 +682,7 @@ export function QuestView({
 
           {/* Echoes & Stone Saint Awakening */}
           <div className="glass-card rounded-3xl p-4 space-y-2.5">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-purple-200">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-purple-500">
               🗿 Living Echoes & Shadows ({ss.echoes.filter((e) => e.unlocked).length}/{ss.echoes.length})
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -701,7 +701,7 @@ export function QuestView({
                       onClick={() =>
                         runAction(() => onIdleConfig({ shadowAction: { type: 'awaken_echo', echoId: echo.id } }))
                       }
-                      className="px-2.5 py-1.5 rounded-xl sp-badge text-[10px] font-extrabold text-purple-200 disabled:opacity-40 cursor-pointer shrink-0"
+                      className="px-2.5 py-1.5 rounded-xl sp-badge text-[10px] font-extrabold text-purple-500 disabled:opacity-40 cursor-pointer shrink-0"
                     >
                       🗿 Infuse ({echo.upgradeCost}✦)
                     </button>
@@ -730,7 +730,7 @@ export function QuestView({
                     Aspect: <span style={{ color: readableThemeColor(ss.aspect.primaryColor) }}>[{ss.aspect.name}]</span>{' '}
                     <span className="text-[10px] font-bold text-slate-400">({ss.aspect.rank} Rank)</span>
                   </div>
-                  <div className="text-[11px] text-amber-200 font-bold">
+                  <div className="text-[11px] text-amber-500 font-bold">
                     True Name: [{ss.trueName}] • {ss.aspect.title}
                   </div>
                 </div>
@@ -743,7 +743,7 @@ export function QuestView({
             <div className="p-3 rounded-2xl sp-inset space-y-1 text-[11px]">
               <div className="font-extrabold text-white">⚡ Aspect Ability: {ss.aspect.abilityName}</div>
               <div className="text-slate-300">{ss.aspect.abilityDesc}</div>
-              <div className="text-sky-300 font-bold pt-0.5">Passive Resonance: {ss.aspect.passiveBonus}</div>
+              <div className="text-sky-500 font-bold pt-0.5">Passive Resonance: {ss.aspect.passiveBonus}</div>
             </div>
 
             {/* 3 Rolled Innate Attributes */}
@@ -753,9 +753,9 @@ export function QuestView({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 {ss.attributes.map((a) => (
-                  <div key={a.id} className="p-3 rounded-2xl sp-inset border border-white/10 space-y-1">
-                    <div className="font-extrabold text-amber-200 text-xs">[{a.name}]</div>
-                    <div className="text-[10px] font-bold text-sky-300">
+                  <div key={a.id} className="p-3 rounded-2xl sp-inset border border-[var(--studio-border)] space-y-1">
+                    <div className="font-extrabold text-amber-500 text-xs">[{a.name}]</div>
+                    <div className="text-[10px] font-bold text-sky-500">
                       {a.category} • ×{a.studyFragmentMult} Study Frags
                     </div>
                     <div className="text-[10px] text-slate-300 leading-snug">{a.desc}</div>
@@ -766,10 +766,10 @@ export function QuestView({
 
             {/* Flaw Decree */}
             <div className="p-3 rounded-2xl bg-rose-500/12 border border-rose-400/45 space-y-1">
-              <div className="font-extrabold text-rose-200 text-xs">
+              <div className="font-extrabold text-rose-500 text-xs">
                 ⚠️ Flaw: [{ss.flaw.name}] — {ss.flaw.desc}
               </div>
-              <div className="text-[10px] text-rose-100/85">
+              <div className="text-[10px] text-[var(--sp-fg-muted)]">
                 <strong>Combat Covenant:</strong> {ss.flaw.combatRule} • <strong>Study Covenant:</strong> {ss.flaw.studyRule}
               </div>
             </div>
@@ -778,7 +778,7 @@ export function QuestView({
             {onIdleConfig && (
               <div className="p-3.5 rounded-2xl bg-purple-950/35 border border-purple-400/45 flex flex-wrap items-center justify-between gap-2.5">
                 <div>
-                  <div className="text-xs font-extrabold text-purple-200">
+                  <div className="text-xs font-extrabold text-purple-500">
                     🕸️ Altar of Weaver — Tear & Re-Weave Fate
                   </div>
                   <div className="text-[10px] text-slate-300 mt-0.5">
@@ -847,7 +847,7 @@ export function QuestView({
           <div className="glass-card rounded-3xl p-4 space-y-2.5 border border-amber-400/40">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-amber-500 flex items-center gap-1.5">
                   <Gift className="w-4 h-4" /> 12-Hour Offline Citadel Tribute
                 </h3>
                 <p className="text-[11px] text-slate-300 mt-0.5">
@@ -868,19 +868,19 @@ export function QuestView({
             <div className="grid grid-cols-4 gap-2 text-center font-mono-num text-xs">
               <div className="p-2 rounded-xl sp-inset">
                 <div className="font-extrabold text-white">{formatDurationCompact(idle.afkChest.accumulatedSec)}</div>
-                <div className="text-[9px] text-slate-400">Stored / 12h</div>
+                <div className="text-[10px] text-[var(--sp-fg-muted)]">Stored / 12h</div>
               </div>
               <div className="p-2 rounded-xl sp-inset">
-                <div className="font-extrabold text-sky-300">+{idle.afkChest.shards}✦</div>
-                <div className="text-[9px] text-slate-400">Soul Shards</div>
+                <div className="font-extrabold text-sky-500">+{idle.afkChest.shards}✦</div>
+                <div className="text-[10px] text-[var(--sp-fg-muted)]">Soul Shards</div>
               </div>
               <div className="p-2 rounded-xl sp-inset">
-                <div className="font-extrabold text-amber-300">+{idle.afkChest.coins}🪙</div>
-                <div className="text-[9px] text-slate-400">Coins</div>
+                <div className="font-extrabold text-amber-500">+{idle.afkChest.coins}🪙</div>
+                <div className="text-[10px] text-[var(--sp-fg-muted)]">Coins</div>
               </div>
               <div className="p-2 rounded-xl sp-inset">
-                <div className="font-extrabold text-emerald-300">+{idle.afkChest.xp} XP</div>
-                <div className="text-[9px] text-slate-400">{Math.max(1, idle.afkChest.itemsRolled)} Memor{idle.afkChest.itemsRolled > 1 ? 'ies' : 'y'}</div>
+                <div className="font-extrabold text-emerald-500">+{idle.afkChest.xp} XP</div>
+                <div className="text-[10px] text-[var(--sp-fg-muted)]">{Math.max(1, idle.afkChest.itemsRolled)} Memor{idle.afkChest.itemsRolled > 1 ? 'ies' : 'y'}</div>
               </div>
             </div>
           </div>
@@ -891,7 +891,7 @@ export function QuestView({
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
                 🏛️ Dream Realm Citadel Sanctuaries
               </h3>
-              <span className="font-mono-num text-xs font-extrabold text-sky-300">✦ {profile.shards} Shards</span>
+              <span className="font-mono-num text-xs font-extrabold text-sky-500">✦ {profile.shards} Shards</span>
             </div>
 
             <div className="space-y-2">
@@ -906,9 +906,9 @@ export function QuestView({
                       <div className="min-w-0">
                         <div className="text-xs font-extrabold text-white">
                           {p.name}{' '}
-                          <span className="font-mono-num text-[10px] text-sky-300">Lv.{p.level}</span>
+                          <span className="font-mono-num text-[10px] text-sky-500">Lv.{p.level}</span>
                         </div>
-                        <div className="text-[10px] font-mono-num text-emerald-300 font-bold">
+                        <div className="text-[10px] font-mono-num text-emerald-500 font-bold">
                           +{p.ratePerHr} {p.resourceLabel} • {p.squadPerk}
                         </div>
                       </div>
@@ -935,11 +935,11 @@ export function QuestView({
           <div className="glass-card rounded-3xl p-4 space-y-3 border border-rose-500/45">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-rose-300 flex items-center gap-1.5">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-rose-500 flex items-center gap-1.5">
                   <Flame className="w-4 h-4 text-amber-400" /> Weaver&apos;s Lineage Awakening (#{idle.ascensions})
                 </h3>
                 <p className="text-[11px] text-slate-300 mt-0.5">
-                  Extract <strong className="text-amber-300">Weaver Sparks (🩸)</strong> for +35% Multiplicative Nightmare Power while keeping all Memories & Citadel levels.
+                  Extract <strong className="text-amber-500">Weaver Sparks (🩸)</strong> for +35% Multiplicative Nightmare Power while keeping all Memories & Citadel levels.
                 </p>
               </div>
               {onIdleAscend && (
@@ -950,7 +950,7 @@ export function QuestView({
                   className={`px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer shrink-0 ${
                     idle.canAscend
                       ? 'bg-gradient-to-r from-rose-600 to-amber-500 text-white border border-amber-300'
-                      : 'sp-inset text-slate-500 opacity-50 cursor-not-allowed'
+                      : 'sp-inset text-[var(--sp-fg-muted)] opacity-50 cursor-not-allowed'
                   }`}
                 >
                   {idle.canAscend ? `🩸 Awaken (+${idle.pendingEmbers} Sparks)` : 'Need Act II or 4 Victories'}
@@ -962,11 +962,11 @@ export function QuestView({
               {idle.ascensionRelics.map((rel) => {
                 const canAfford = idle.celestialEmbers >= rel.nextCost;
                 return (
-                  <div key={rel.id} className="p-3 rounded-2xl sp-inset border border-white/10 flex items-center justify-between gap-2">
+                  <div key={rel.id} className="p-3 rounded-2xl sp-inset border border-[var(--studio-border)] flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="text-xs font-extrabold text-white">
                         {rel.icon} {rel.name}{' '}
-                        <span className="font-mono-num text-[10px] text-amber-300">Rank {rel.rank}</span>
+                        <span className="font-mono-num text-[10px] text-amber-500">Rank {rel.rank}</span>
                       </div>
                       <div className="text-[10px] text-slate-300 mt-0.5">{rel.effectLabel}</div>
                     </div>
@@ -990,7 +990,7 @@ export function QuestView({
 
           {/* Divine & Sacred Memory Milestones */}
           <div className="glass-card rounded-3xl p-4 space-y-2.5">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-rose-300">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-rose-500">
               🕸️ Divine &amp; Sacred Memory Milestones ({idle.mythicMilestones.filter((m) => m.claimed).length}/
               {idle.mythicMilestones.length})
             </h3>
@@ -1003,7 +1003,7 @@ export function QuestView({
                       ? 'border-emerald-500/45 bg-emerald-500/10'
                       : m.unlocked
                         ? 'border-rose-400/70 bg-rose-500/15'
-                        : 'sp-inset border-white/10'
+                        : 'sp-inset border-[var(--studio-border)]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -1011,7 +1011,7 @@ export function QuestView({
                       <div className="flex items-center gap-1.5">
                         <span className="text-base">{m.icon}</span>
                         <span className="text-xs font-extrabold text-white">{m.title}</span>
-                        <span className="px-2 py-0.5 rounded-full sp-badge text-[9px] font-mono-num font-bold">
+                        <span className="px-2 py-0.5 rounded-full sp-badge text-[10px] font-mono-num font-bold">
                           {m.progress}/{m.target}
                         </span>
                       </div>
@@ -1019,7 +1019,7 @@ export function QuestView({
                     </div>
 
                     {m.claimed ? (
-                      <span className="text-[10px] font-extrabold text-emerald-300 shrink-0">✓ Woven</span>
+                      <span className="text-[10px] font-extrabold text-emerald-500 shrink-0">✓ Woven</span>
                     ) : (
                       onIdleForgeMythic && (
                         <button
@@ -1035,7 +1035,7 @@ export function QuestView({
                       )
                     )}
                   </div>
-                  <div className="p-2 rounded-xl sp-inset text-[10px] text-rose-200">
+                  <div className="p-2 rounded-xl sp-inset text-[10px] text-rose-500">
                     <strong>[{m.mythicReward.rarity.toUpperCase()} {m.mythicReward.slot.toUpperCase()}] {m.mythicReward.name}:</strong>{' '}
                     +{m.mythicReward.atk} ATK • +{m.mythicReward.def} DEF • +{m.mythicReward.hp} HP • {m.mythicReward.passiveDesc}
                   </div>
@@ -1062,7 +1062,7 @@ export function QuestView({
                 }
                 className={`px-3 py-1.5 rounded-xl border font-extrabold cursor-pointer transition ${
                   idle.automation.autoEquipBest
-                    ? 'sp-tab-active border-emerald-400/60 text-emerald-200'
+                    ? 'sp-tab-active border-emerald-500/60 text-emerald-500'
                     : 'sp-badge text-slate-400'
                 }`}
               >
@@ -1153,7 +1153,7 @@ export function QuestView({
             </div>
 
             {heroStats.specializations && heroStats.specializations.length > 0 && onSelectSpecialization && (
-              <div className="p-3 rounded-2xl sp-inset space-y-2 border border-white/10">
+              <div className="p-3 rounded-2xl sp-inset space-y-2 border border-[var(--studio-border)]">
                 <div className="text-[11px] font-extrabold text-white">🌟 Sleeper Combat Discipline</div>
                 <div className="grid grid-cols-2 gap-2">
                   {heroStats.specializations.map((sp) => {
@@ -1172,7 +1172,7 @@ export function QuestView({
                           {active ? '✓ ' : ''}
                           {sp.name}
                         </div>
-                        <div className="text-[9px] text-slate-300 leading-snug mt-0.5">{sp.perk}</div>
+                        <div className="text-[10px] text-[var(--sp-fg-muted)] leading-snug mt-0.5">{sp.perk}</div>
                       </button>
                     );
                   })}
@@ -1180,7 +1180,7 @@ export function QuestView({
               </div>
             )}
 
-            <div className="pt-2 border-t border-white/10 space-y-2">
+            <div className="pt-2 border-t border-[var(--studio-border)] space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-extrabold text-slate-300">Stored Relics ({unequippedItems.length}/40)</span>
                 {unequippedItems.some((i) => i.rarity === 'common') && (
@@ -1210,7 +1210,7 @@ export function QuestView({
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
                             <span className="text-xs font-bold text-white truncate">{item.name}</span>
-                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase border ${RARITY_CLASS[item.rarity]}`}>
+                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase border ${RARITY_CLASS[item.rarity]}`}>
                               {item.rarity}
                             </span>
                           </div>

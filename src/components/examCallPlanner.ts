@@ -29,7 +29,8 @@ export function groupExamCalls(calls: ExamDateRow[]) {
   const groups = new Map<string, NumberedCall[]>();
   const horizon = Date.now() - 90 * 86400_000;
   for (const call of [...calls].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))) {
-    if (!call.inSession || Date.parse(call.date) < horizon) continue;
+    const parsedDate = Date.parse(call.date);
+    if (!call.inSession || !Number.isFinite(parsedDate) || parsedDate < horizon) continue;
     const group = groups.get(call.title) ?? [];
     group.push({ ...call, number: group.length + 1 });
     groups.set(call.title, group);

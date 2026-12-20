@@ -103,7 +103,7 @@ export function UniversityVaultPanel({
     a.href = url;
     a.download = `${title.replace(/[^a-zA-Z0-9_-]+/g, '_')}_${today}.md`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   async function submitExam(e: React.FormEvent) {
@@ -122,49 +122,49 @@ export function UniversityVaultPanel({
   }
 
   return (
-    <div className="glass-card rounded-3xl p-4 space-y-3">
+    <div className="studio-panel p-5 space-y-4">
       {/* Header Row */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
           aria-expanded={expanded}
-          className="flex items-center gap-2 text-left cursor-pointer"
+          className="flex items-center gap-2.5 min-h-[40px] text-left cursor-pointer"
         >
-          <span className="w-7 h-7 rounded-xl sp-inset flex items-center justify-center shrink-0">
-            <BookOpen className="w-4 h-4 text-white" />
+          <span className="w-8 h-8 rounded-xl sp-inset flex items-center justify-center shrink-0">
+            <BookOpen className="w-4 h-4 text-[var(--studio-accent)]" aria-hidden="true" />
           </span>
-          <span className="text-xs font-extrabold text-white">Course resources</span>
-          {expanded ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronRight className="w-4 h-4 text-slate-400" />}
+          <span className="text-sm font-extrabold text-[var(--sp-fg)]">Course resources</span>
+          {expanded ? <ChevronDown className="w-4 h-4 text-[var(--sp-fg-muted)]" aria-hidden="true" /> : <ChevronRight className="w-4 h-4 text-[var(--sp-fg-muted)]" aria-hidden="true" />}
         </button>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={handleSync}
             disabled={syncingCourses}
-            className="px-2.5 py-1.5 rounded-xl sp-badge text-[11px] font-bold flex items-center gap-1 cursor-pointer hover:opacity-90"
+            className="px-3 py-2 min-h-[40px] rounded-xl sp-badge text-xs font-bold flex items-center gap-1.5 cursor-pointer hover:opacity-90"
             title="Sync all 4 Politecnico di Torino courses into your Subjects"
           >
-            <RefreshCw className={`w-3 h-3 ${syncingCourses ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${syncingCourses ? 'animate-spin' : ''}`} aria-hidden="true" />
             <span>{syncMsg || 'Sync Courses'}</span>
           </button>
           <a
             href={university.portalUrl}
             target="_blank"
-            rel="noreferrer"
-            className="px-2.5 py-1.5 rounded-xl sp-badge text-[11px] font-bold flex items-center gap-1 hover:opacity-90"
+            rel="noopener noreferrer"
+            className="px-3 py-2 min-h-[40px] rounded-xl sp-badge text-xs font-bold flex items-center gap-1.5 hover:opacity-90"
             title="Open Obsidian University Vault"
           >
             <span>Vault</span>
-            <ExternalLink className="w-3 h-3" />
+            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
           </a>
         </div>
       </div>
 
       {expanded && (
-        <div className="space-y-3 pt-1">
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl sp-inset">
+        <div className="space-y-4 pt-1">
+          <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl sp-inset">
             {(
               [
                 ['university-exams', 'University Exams', BookOpen],
@@ -176,12 +176,12 @@ export function UniversityVaultPanel({
                 type="button"
                 aria-pressed={subTab === k}
                 onClick={() => setSubTab(k)}
-                className={`min-h-11 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition min-w-0 ${
-                  subTab === k ? 'sp-tab-active' : 'text-slate-400 hover:text-white'
+                className={`min-h-11 px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition min-w-0 text-center leading-tight ${
+                  subTab === k ? 'sp-tab-active text-[var(--sp-fg)]' : 'text-[var(--sp-fg-soft)] hover:text-[var(--sp-fg)]'
                 }`}
               >
-                <Icon className="w-3 h-3 shrink-0" />
-                <span className="truncate">{label}</span>
+                <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{label}</span>
               </button>
             ))}
           </div>
@@ -189,36 +189,36 @@ export function UniversityVaultPanel({
             onLectureContext={onLectureContext} onOpenCoach={onOpenCoach} />}
 
           {subTab === 'notes' && (
-            <div className="space-y-3">
+            <div className="space-y-4">
               {/* Exam Countdown Cards */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
-                  <span className="flex items-center gap-1">
-                    <CalendarClock className="w-3.5 h-3.5" /> Exam Countdown &amp; Pacing
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs font-bold text-[var(--sp-fg-soft)]">
+                  <span className="flex items-center gap-1.5">
+                    <CalendarClock className="w-4 h-4" aria-hidden="true" /> Exam Countdown &amp; Pacing
                   </span>
                   <button
                     type="button"
                     onClick={() => setShowAddExam((v) => !v)}
-                    className="px-2 py-0.5 rounded-full sp-badge text-[10px] cursor-pointer"
+                    className="px-3 py-1 rounded-full sp-badge text-xs cursor-pointer"
                   >
                     + Goal
                   </button>
                 </div>
                 {showAddExam && (
-                  <form onSubmit={submitExam} className="p-2.5 rounded-2xl sp-inset grid grid-cols-2 gap-1.5">
+                  <form onSubmit={submitExam} className="p-3 rounded-2xl sp-inset grid grid-cols-2 gap-2">
                     <input
                       type="text"
                       required
                       placeholder="Exam title"
                       value={examTitle}
                       onChange={(e) => setExamTitle(e.target.value)}
-                      className="col-span-2 px-2.5 py-1.5 rounded-xl sp-input text-xs"
+                      className="col-span-2 px-3 py-2 rounded-xl sp-input text-sm"
                     />
                     <input
                       type="date"
                       value={examDate}
                       onChange={(e) => setExamDate(e.target.value)}
-                      className="px-2 py-1.5 rounded-xl sp-input text-xs"
+                      className="px-3 py-2 rounded-xl sp-input text-xs"
                     />
                     <input
                       type="number"
@@ -226,29 +226,29 @@ export function UniversityVaultPanel({
                       max={200}
                       value={examHours}
                       onChange={(e) => setExamHours(Number(e.target.value))}
-                      className="px-2 py-1.5 rounded-xl sp-input text-xs"
+                      className="px-3 py-2 rounded-xl sp-input text-xs"
                     />
                     <button
                       type="submit"
-                      className="col-span-2 py-1.5 rounded-xl sp-btn-primary text-xs font-extrabold cursor-pointer"
+                      className="col-span-2 py-2.5 rounded-xl sp-btn-primary text-xs font-extrabold cursor-pointer"
                     >
                       Save Exam Countdown
                     </button>
                   </form>
                 )}
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {university.examGoals.slice(0, 4).map((g) => {
                     const daysLeft = Math.max(1, Math.ceil((new Date(g.examDate).getTime() - Date.now()) / 86400_000));
                     const loggedMins = subjectBreakdown.find((s) => s.name === g.subjectName)?.minutes || 0;
                     const remMins = Math.max(0, g.targetHours * 60 - loggedMins);
                     const paceMinsPerDay = Math.ceil(remMins / daysLeft);
                     return (
-                      <div key={g.id} className="p-2.5 rounded-2xl sp-inset border border-white/10">
-                        <div className="text-[11px] font-bold text-white truncate">{g.examTitle}</div>
-                        <div className="text-[10px] font-mono-num text-slate-400">
+                      <div key={g.id} className="p-3 rounded-2xl sp-inset border border-[var(--studio-border)] space-y-1">
+                        <div className="text-xs font-bold text-[var(--sp-fg)] truncate">{g.examTitle}</div>
+                        <div className="text-xs font-mono-num text-[var(--sp-fg-muted)]">
                           {daysLeft}d left · {(loggedMins / 60).toFixed(1)}h / {g.targetHours}h
                         </div>
-                        <div className="text-[10px] font-bold text-emerald-300 mt-0.5">
+                        <div className="text-xs font-bold text-[var(--studio-accent)]">
                           Pace: {paceMinsPerDay}m/day
                         </div>
                       </div>
@@ -258,20 +258,20 @@ export function UniversityVaultPanel({
               </div>
 
               {/* Obsidian Scratchpad Composer */}
-              <form onSubmit={submitNote} className="p-2.5 rounded-2xl sp-inset space-y-2 border border-white/10">
-                <div className="text-[11px] font-bold text-white">📝 Obsidian 00 Inbox Session Note</div>
-                <div className="grid grid-cols-2 gap-1.5">
+              <form onSubmit={submitNote} className="p-3.5 rounded-2xl sp-inset space-y-3 border border-[var(--studio-border)]">
+                <div className="text-xs font-bold text-[var(--sp-fg)]">Obsidian 00 Inbox Session Note</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
                     type="text"
                     placeholder="Note title (e.g. OSPF LSAs)"
                     value={noteTitle}
                     onChange={(e) => setNoteTitle(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-xl sp-input text-xs"
+                    className="px-3 py-2 rounded-xl sp-input text-sm"
                   />
                   <select
                     value={noteSubject}
                     onChange={(e) => setNoteSubject(e.target.value)}
-                    className="px-2 py-1.5 rounded-xl sp-input text-xs"
+                    className="px-3 py-2 rounded-xl sp-input text-sm"
                   >
                     {university.courses.map((c) => (
                       <option key={c.key} value={c.name}>
@@ -285,41 +285,42 @@ export function UniversityVaultPanel({
                   placeholder="Key formulas, recall questions, or takeaways in Markdown..."
                   value={noteContent}
                   onChange={(e) => setNoteContent(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-xl sp-input text-xs"
+                  className="w-full px-3 py-2 rounded-xl sp-input text-sm"
                 />
                 <button
                   type="submit"
                   disabled={savingNote}
-                  className="w-full py-1.5 rounded-xl sp-btn-primary text-xs font-extrabold cursor-pointer"
+                  className="w-full py-2.5 rounded-xl sp-btn-primary text-xs font-extrabold cursor-pointer"
                 >
                   {savingNote ? 'Saving...' : 'Save Note'}
                 </button>
               </form>
 
               {university.notes.slice(0, 3).map((n) => (
-                <div key={n.id} className="p-2.5 rounded-2xl sp-inset border border-white/10 space-y-1">
+                <div key={n.id} className="p-3.5 rounded-2xl sp-inset border border-[var(--studio-border)] space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-white truncate">{n.title}</span>
-                    <div className="flex items-center gap-1 shrink-0">
+                    <span className="text-xs font-bold text-[var(--sp-fg)] truncate">{n.title}</span>
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => downloadObsidianMd(n.title, n.subjectName, n.contentMd)}
-                        className="px-2 py-0.5 rounded-lg sp-badge text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg sp-badge text-xs font-bold flex items-center gap-1 cursor-pointer"
                         title="Download Obsidian Markdown with YAML frontmatter"
                       >
-                        <Download className="w-2.5 h-2.5" /> .md
+                        <Download className="w-3 h-3" aria-hidden="true" /> .md
                       </button>
                       <button
                         type="button"
                         onClick={() => onDeleteNote(n.id)}
-                        className="p-1 text-slate-400 hover:text-rose-400 cursor-pointer"
+                        className="p-1.5 text-[var(--sp-fg-muted)] hover:text-rose-400 cursor-pointer"
                         title="Delete note"
+                        aria-label="Delete note"
                       >
-                        <Trash2 className="w-3 h-3" />
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
-                  <div className="text-[10px] text-slate-400 line-clamp-2 whitespace-pre-line">{n.contentMd}</div>
+                  <div className="text-xs text-[var(--sp-fg-muted)] line-clamp-2 whitespace-pre-line">{n.contentMd}</div>
                 </div>
               ))}
             </div>

@@ -33,7 +33,7 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.util.UUID
 
-private const val SITE_HOST = "v2.study.matinz03.tech"
+private const val SITE_HOST = "study.matinz03.tech"
 
 class FocusAndroidModule : Module() {
   override fun definition() = ModuleDefinition {
@@ -68,10 +68,12 @@ class StudyPulseWebView(context: Context, appContext: AppContext) : ExpoView(con
   @Volatile private var selectedPhoto: Uri? = null
 
   init {
-    web.setBackgroundColor(Color.rgb(17, 21, 17))
+    web.setBackgroundColor(Color.rgb(16, 20, 17))
     web.settings.apply {
       javaScriptEnabled = true
       domStorageEnabled = true
+      useWideViewPort = true
+      loadWithOverviewMode = true
       allowFileAccess = false
       allowContentAccess = true
       mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW

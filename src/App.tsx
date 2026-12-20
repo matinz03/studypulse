@@ -17,10 +17,16 @@ import {
   Pause,
   Download,
   Palette,
+  Moon,
+  Sun,
+  Keyboard,
+  Search,
   Swords,
   Lock,
   BookOpen,
   Sparkles,
+  LayoutGrid,
+  X,
 } from 'lucide-react';
 import { FloatingTimer } from './components/FloatingTimer';
 import { AuthScreen } from './components/AuthScreen';
@@ -28,6 +34,8 @@ import { FocusView, formatClock } from './components/FocusView';
 import { SessionCompleteModal } from './components/SessionCompleteModal';
 import { subjectSubcategories } from './components/SubcategoryInput';
 import { ThemeSelectorModal } from './components/ThemeSelectorModal';
+import { ShortcutsModal } from './components/ShortcutsModal';
+import { CommandPaletteModal } from './components/CommandPaletteModal';
 
 import type { LectureContext } from './components/UniversityExamWorkspace';
 
@@ -212,8 +220,18 @@ interface ToastMsg {
   onAction?: () => void;
 }
 
+function safeStorageGet(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function safeStorageSet(key: string, value: string): void {
+  try { localStorage.setItem(key, value); } catch { /* Restricted storage */ }
+}
+function safeStorageRemove(key: string): void {
+  try { localStorage.removeItem(key); } catch { /* Restricted storage */ }
+}
+
 export function App() {
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
+  const [token, setToken] = useState<string | null>(() => safeStorageGet(TOKEN_KEY));
   const [data, setData] = useState<BootstrapData | null>(null);
   const [loading, setLoading] = useState(Boolean(token));
   const [tab, setCurrentTab] = useState<TabKey>(studyRoute);
@@ -236,21 +254,39 @@ export function App() {
     return () => window.removeEventListener('popstate', restore);
   }, [setTab]);
   const [themeId, setThemeId] = useState<ThemeId>(() => {
-    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    const saved = safeStorageGet(THEME_STORAGE_KEY);
     return isValidThemeId(saved) ? saved : 'sage-dark';
   });
   const [showThemeModal, setShowThemeModal] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
+    setMobileMoreOpen(false);
   }, [tab]);
+
+  useEffect(() => {
+    if (!mobileMoreOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileMoreOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMoreOpen]);
 
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', themeId);
     const theme = getThemeMeta(themeId);
     document.documentElement.setAttribute('data-light', String(theme.light));
+    if (androidWindow.StudyPulseAndroidV2) {
+      document.documentElement.setAttribute('data-native-android', 'true');
+    } else {
+      document.documentElement.removeAttribute('data-native-android');
+    }
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme.preview.bg);
     localStorage.setItem(THEME_STORAGE_KEY, themeId);
     androidWindow.StudyPulseAndroidV2?.postMessage(JSON.stringify({ type: 'theme', light: theme.light, background: theme.preview.bg }));
@@ -339,26 +375,26 @@ export function App() {
 
   const apiFetch = useCallback(
     async (url: string, init?: RequestInit, raw = false) => {
-      const activeToken = localStorage.getItem(TOKEN_KEY) || token;
+      const activeToken = safeStorageGet(TOKEN_KEY) || token;
       const headers = new Headers(init?.headers || {});
       if (activeToken) headers.set('Authorization', `Bearer ${activeToken}`);
       if (init?.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
       const res = await fetch(url, { ...init, headers });
       if (res.status === 401) {
-        const currentStored = localStorage.getItem(TOKEN_KEY);
+        const currentStored = safeStorageGet(TOKEN_KEY);
         if (currentStored && currentStored !== activeToken) {
           headers.set('Authorization', `Bearer ${currentStored}`);
           const retryRes = await fetch(url, { ...init, headers });
           if (retryRes.ok) return raw ? retryRes : retryRes.json();
         }
-        localStorage.removeItem(TOKEN_KEY);
+        safeStorageRemove(TOKEN_KEY);
         setToken(null);
         setData(null);
         throw new Error('Session expired');
       }
       if (raw && res.ok) return res;
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Request failed');
+      const json = await res.json().catch(() => ({} as { error?: string }));
+      if (!res.ok) throw new Error(json.error || `Request failed (${res.status})`);
       return json;
     },
     [token]
@@ -927,22 +963,7 @@ export function App() {
     data?.game?.biome?.key,
   ]);
 
-  // Smart Focus Purity Shield (Page Visibility)
-  useEffect(() => {
-    function handleVisibility() {
-      if (!isRunning || mode === 'break') return;
-      if (document.hidden) {
-        if (!strictMode && pipEngine.isActive()) {
-          return; // Multi-App PiP mode skips penalty while studying externally with Floating HUD
-        }
-        setPurityPct((p) => Math.max(40, p - (strictMode ? 6 : 4)));
-      } else if (strictMode || !pipEngine.isActive()) {
-        pushToast('Focus Purity dipped slightly while away — stay locked in! 🛡️');
-      }
-    }
-    document.addEventListener('visibilitychange', handleVisibility);
-    return () => document.removeEventListener('visibilitychange', handleVisibility);
-  }, [isRunning, mode, strictMode, pushToast]);
+  // Keep focus shield disabled — send neutral 100% purity / non-strict values to shared API.
 
   // Screen Wake Lock while actively studying on phone
   useEffect(() => {
@@ -980,8 +1001,23 @@ export function App() {
   // Cleanup audio on unmount / logout
   useEffect(() => () => soundEngine.stop(), []);
 
+  // Show live countdown in the browser tab title while studying
+  useEffect(() => {
+    const baseTitle = 'StudyPulse — Focus Studio & Study Space';
+    if (!isRunning || !data) {
+      document.title = baseTitle;
+      return;
+    }
+    const subjectName = data.subjects.find((s) => s.id === selectedSubjectId)?.name || data.subjects[0]?.name || 'Focus';
+    const clock = formatClock(
+      mode === 'stopwatch' ? elapsedSec : Math.max(0, getTargetSec(mode, customMins, bonusSec) - elapsedSec)
+    );
+    document.title = `${clock} · ${subjectName} — StudyPulse`;
+    return () => { document.title = baseTitle; };
+  }, [isRunning, mode, elapsedSec, customMins, bonusSec, data, selectedSubjectId]);
+
   function handleAuthSuccess(newToken: string, user: User) {
-    localStorage.setItem(TOKEN_KEY, newToken);
+    safeStorageSet(TOKEN_KEY, newToken);
     setToken(newToken);
     pushToast(`Welcome, ${user.displayName}! Ready to lock in 🔥`);
   }
@@ -997,8 +1033,8 @@ export function App() {
     setSoundPreset('off');
     setIsRunning(false);
     setSubcategorySelection(undefined);
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(TIMER_STATE_KEY);
+    safeStorageRemove(TOKEN_KEY);
+    safeStorageRemove(TIMER_STATE_KEY);
     setToken(null);
     setData(null);
   }
@@ -1016,6 +1052,43 @@ export function App() {
     setIsRunning(!isRunning);
     void syncServerSchedule(!isRunning, mode, nextElapsed, target, activeSubject.name, focusTask);
   }, [isRunning, mode, customMins, bonusSec, elapsedSec, activeSubject.name, focusTask, soundPreset, soundVolume, syncServerSchedule]);
+
+  // Spacebar toggles Start/Pause on Focus tab; Ctrl/Cmd+K opens Command Palette; ? opens Shortcuts; Alt+1..7 jumps tabs
+  useEffect(() => {
+    if (!data) return;
+    const TAB_ORDER: TabKey[] = ['focus', 'vault', 'coach', 'rooms', 'compete', 'feed', 'me'];
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setShowCommandPalette((v) => !v);
+        return;
+      }
+      if (event.altKey && !event.ctrlKey && !event.metaKey && /^[1-7]$/.test(event.key)) {
+        event.preventDefault();
+        setTab(TAB_ORDER[Number(event.key) - 1]);
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      const inEditable = Boolean(
+        target &&
+          (target.isContentEditable ||
+            ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
+            target.closest('[role="dialog"], [role="menu"]'))
+      );
+      if (event.key === '?' && !event.ctrlKey && !event.metaKey && !event.altKey && !inEditable && !showCommandPalette && !showThemeModal && !showCompleteModal) {
+        event.preventDefault();
+        setShowShortcuts((v) => !v);
+        return;
+      }
+      if (tab !== 'focus' || showCompleteModal || showThemeModal || showShortcuts || showCommandPalette || mobileMoreOpen) return;
+      if (event.code !== 'Space' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (inEditable || (target && ['BUTTON', 'A'].includes(target.tagName))) return;
+      event.preventDefault();
+      handleToggleRun();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [tab, showCompleteModal, showThemeModal, showShortcuts, showCommandPalette, mobileMoreOpen, data, handleToggleRun, setTab]);
 
   function handleChangeMode(m: TimerMode) {
     if (isRunning) {
@@ -1764,7 +1837,7 @@ export function App() {
       body: JSON.stringify({ currentPassword, newPassword }),
     });
     if (res.token) {
-      localStorage.setItem(TOKEN_KEY, res.token);
+      safeStorageSet(TOKEN_KEY, res.token);
       setToken(res.token);
     }
     pushToast('Password updated and other sessions signed out');
@@ -1773,7 +1846,7 @@ export function App() {
   async function handleLogoutAllDevices() {
     const res = await apiFetch('/api/auth/logout-all', { method: 'POST' });
     if (res.token) {
-      localStorage.setItem(TOKEN_KEY, res.token);
+      safeStorageSet(TOKEN_KEY, res.token);
       setToken(res.token);
     }
     pushToast('Signed out all other devices');
@@ -1843,6 +1916,15 @@ export function App() {
     { key: 'me', label: 'Profile', title: 'Your profile', icon: UserIcon },
   ];
 
+  const navGroups: { label: string; keys: TabKey[] }[] = [
+    { label: 'Study', keys: ['focus', 'vault', 'coach'] },
+    { label: 'Community', keys: ['rooms', 'compete', 'feed'] },
+    { label: 'Progress', keys: ['quest', 'me'] },
+  ];
+  const mobilePrimaryKeys: TabKey[] = ['focus', 'vault', 'rooms', 'compete'];
+  const mobileOverflowKeys: TabKey[] = ['coach', 'quest', 'feed', 'me'];
+  const isOverflowTab = mobileOverflowKeys.includes(tab);
+
   const { user } = data;
   const currentPage = navItems.find((item) => item.key === tab)!;
   const showMiniTimer = !phoneLayout && !showInAppTimer && tab !== 'focus' && (isRunning || elapsedSec > 0);
@@ -1853,6 +1935,9 @@ export function App() {
   return (
     <div className="studio-shell">
       <a className="studio-skip" href="#workspace">Skip to content</a>
+      <div className="sr-only" aria-live="polite">
+        {isRunning ? `${mode} timer running for ${activeSubject.name}` : elapsedSec > 0 ? `${mode} timer paused` : ''}
+      </div>
       <div className="studio-toasts" aria-live="polite">
         <AnimatePresence>
           {toasts.map((toast) => (
@@ -1885,21 +1970,42 @@ export function App() {
         <button type="button" className="studio-brand studio-desktop-brand" onClick={() => setTab('focus')}>
           <span className="studio-mark"><AudioLines aria-hidden="true" /></span>
           <span>StudyPulse</span>
+          <span className="studio-version-badge">v3</span>
         </button>
         <nav className="studio-nav" aria-label="Primary navigation">
-          {navItems.map(({ key, label, icon: Icon }) => (
-            <button
-              key={key}
-              type="button"
-              aria-current={tab === key ? 'page' : undefined}
-              onClick={() => setTab(key)}
-              className={'studio-nav-item' + (key === 'vault' || key === 'coach' ? ' studio-desktop-study-nav' : '')}
-            >
-              <Icon aria-hidden={true} />
-              <span>{label}</span>
-              {key === 'rooms' && data.onlineCount > 0 && <i className="studio-online-dot" aria-hidden="true" />}
-            </button>
+          {navGroups.map((group) => (
+            <div key={group.label} className="studio-nav-group">
+              <span className="studio-nav-group-label">{group.label}</span>
+              {group.keys.map((key) => {
+                const item = navItems.find((n) => n.key === key)!;
+                const Icon = item.icon;
+                const desktopOnly = !mobilePrimaryKeys.includes(key);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-current={tab === key ? 'page' : undefined}
+                    onClick={() => setTab(key)}
+                    className={'studio-nav-item' + (desktopOnly ? ' studio-nav-desktop-only' : '')}
+                  >
+                    <Icon aria-hidden={true} />
+                    <span>{item.label}</span>
+                    {key === 'rooms' && data.onlineCount > 0 && <i className="studio-online-dot" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
           ))}
+          <button
+            type="button"
+            aria-expanded={mobileMoreOpen}
+            aria-current={isOverflowTab ? 'page' : undefined}
+            onClick={() => setMobileMoreOpen((v) => !v)}
+            className="studio-nav-item studio-nav-mobile-only"
+          >
+            <LayoutGrid aria-hidden={true} />
+            <span>More</span>
+          </button>
         </nav>
         <button type="button" className="studio-account" onClick={() => setTab('me')} aria-label="Open your profile">
           <span className="studio-avatar" style={{ borderColor: resolveAccent(user.themeColor, themeId) }}>
@@ -1913,11 +2019,86 @@ export function App() {
         </button>
       </aside>
 
+      <AnimatePresence>
+        {mobileMoreOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: reduceMotion ? 0 : 0.14 }}
+              className="studio-mobile-sheet-backdrop studio-nav-mobile-only"
+              onClick={() => setMobileMoreOpen(false)}
+              aria-hidden="true"
+            />
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="More workspace views"
+              initial={{ opacity: 0, y: reduceMotion ? 0 : 28 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: reduceMotion ? 0 : 24 }}
+              transition={{ duration: reduceMotion ? 0 : 0.18 }}
+              className="studio-mobile-sheet studio-nav-mobile-only"
+            >
+              <div className="studio-mobile-sheet-header">
+                <div className="studio-mobile-sheet-user">
+                  <span className="studio-avatar" style={{ borderColor: resolveAccent(user.themeColor, themeId) }}>
+                    {user.avatar}
+                  </span>
+                  <span className="studio-account-text">
+                    <strong>{user.displayName}</strong>
+                    <small>Level {user.level} · {user.coins.toLocaleString()} coins</small>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="studio-mobile-sheet-close"
+                  onClick={() => setMobileMoreOpen(false)}
+                  aria-label="Close navigation menu"
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
+              </div>
+              <div className="studio-mobile-sheet-grid">
+                {mobileOverflowKeys.map((key) => {
+                  const item = navItems.find((n) => n.key === key)!;
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-current={tab === key ? 'page' : undefined}
+                      className="studio-mobile-sheet-item"
+                      onClick={() => {
+                        setMobileMoreOpen(false);
+                        setTab(key);
+                      }}
+                    >
+                      <Icon aria-hidden={true} />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
       <div className="studio-workspace">
         <header className="studio-topbar">
-          <button type="button" className="studio-brand studio-mobile-brand" onClick={() => setTab('focus')}>
-            <span className="studio-mark"><AudioLines aria-hidden="true" /></span>
-            <span>StudyPulse</span>
+          <button
+            type="button"
+            className="studio-mobile-profile"
+            onClick={() => setTab('me')}
+            aria-label="Open your profile"
+            aria-current={tab === 'me' ? 'page' : undefined}
+            title={user.displayName}
+          >
+            <span className="studio-avatar" style={{ borderColor: resolveAccent(user.themeColor, themeId) }}>
+              {user.avatar}
+            </span>
           </button>
           <div className="studio-location">
             <span>Workspace</span>
@@ -1925,10 +2106,6 @@ export function App() {
             <span>{currentPage.label}</span>
           </div>
           <div className="studio-toolbar">
-            <button type="button" className="studio-icon-button studio-mobile-vault"
-              aria-label="Open University Vault" title="University Vault" onClick={() => setTab('vault')}>
-              <BookOpen size={17} aria-hidden="true" />
-            </button>
             {showMiniTimer && (
               <div className="studio-mini-timer">
                 <button type="button" onClick={() => setTab('focus')} aria-label={`Back to timer, ${miniTimer}`}>
@@ -1961,6 +2138,33 @@ export function App() {
               title={androidWindow.StudyPulseAndroidV2 ? 'Notification settings' : pushEnabled ? 'Notifications enabled' : 'Enable notifications'}
             >
               {pushEnabled ? <BellRing size={17} aria-hidden="true" /> : <Bell size={17} aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
+              className="studio-icon-button hidden sm:grid"
+              onClick={() => setShowCommandPalette(true)}
+              aria-label="Open command palette"
+              title="Command palette (Ctrl+K)"
+            >
+              <Search size={16} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="studio-icon-button hidden sm:grid"
+              onClick={() => setShowShortcuts(true)}
+              aria-label="Keyboard shortcuts"
+              title="Keyboard shortcuts (?)"
+            >
+              <Keyboard size={17} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="studio-icon-button"
+              onClick={() => setThemeId(getThemeMeta(themeId).pairId)}
+              aria-label={getThemeMeta(themeId).light ? 'Switch to dark theme pair' : 'Switch to light theme pair'}
+              title={getThemeMeta(themeId).light ? 'Switch to dark pair' : 'Switch to light pair'}
+            >
+              {getThemeMeta(themeId).light ? <Moon size={17} aria-hidden="true" /> : <Sun size={17} aria-hidden="true" />}
             </button>
             <button
               type="button"
@@ -2049,9 +2253,6 @@ export function App() {
                     onChangeSubcategory={(name) => setSubcategorySelection({ subjectId: activeSubject.id, name })}
                     onSelectSubject={(s) => setSelectedSubjectId(s.id)}
                     onCreateSubject={handleCreateSubject}
-                    purityPct={purityPct}
-                    strictMode={strictMode}
-                    onToggleStrictMode={() => setStrictMode((v) => !v)}
                     wakeLocked={wakeLocked}
                     pipActive={pipActive || showInAppTimer}
                     onTogglePip={handleTogglePip}
@@ -2311,8 +2512,6 @@ export function App() {
             subject={activeSubject}
             mode={mode}
             durationSec={pendingDurationSec || elapsedSec}
-            purityPct={purityPct}
-            strictMode={strictMode}
             initialNote={focusTask}
             initialSubcategory={subcategory}
             subcategoryOptions={subcategoryOptions}
@@ -2340,6 +2539,26 @@ export function App() {
             themeId={themeId}
             onSelectTheme={setThemeId}
             onClose={() => setShowThemeModal(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Keyboard Shortcuts Modal */}
+      <AnimatePresence>
+        {showShortcuts && <ShortcutsModal onClose={() => setShowShortcuts(false)} />}
+      </AnimatePresence>
+
+      {/* Command Palette Modal */}
+      <AnimatePresence>
+        {showCommandPalette && (
+          <CommandPaletteModal
+            themeId={themeId}
+            isRunning={isRunning}
+            onToggleRun={handleToggleRun}
+            onSelectTab={(next) => setTab(next as TabKey)}
+            onSelectTheme={setThemeId}
+            onOpenShortcuts={() => setShowShortcuts(true)}
+            onClose={() => setShowCommandPalette(false)}
           />
         )}
       </AnimatePresence>

@@ -62,7 +62,12 @@ export function EclipseWalk({ scene, title, points, start, restored, onArrive }:
         pos.x = Math.min(93, Math.max(8, pos.x + dx / distance * step));
         pos.y = Math.min(91, Math.max(21, pos.y + dy / distance * step / .66));
       }
-      if (avatar.current) {
+      if (document.hidden) {
+        last = 0;
+        frame = requestAnimationFrame(loop);
+        return;
+      }
+      if (avatar.current && (active || waypoint)) {
         avatar.current.style.left = position.current.x + '%';
         avatar.current.style.top = position.current.y + '%';
         if (dx) avatar.current.dataset.facing = dx < 0 ? 'left' : 'right';

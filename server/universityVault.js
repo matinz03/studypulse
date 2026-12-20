@@ -3,6 +3,15 @@ import { createHash, randomUUID } from 'node:crypto';
 const origin = 'https://university.matinz03.tech';
 const courses = ['internet-architecture-and-technologies'];
 const cached = new Map();
+function cacheSet(key, data) {
+  const now = Date.now();
+  if (cached.size > 100) {
+    for (const [k, v] of cached) {
+      if (v.until <= now) cached.delete(k);
+    }
+  }
+  cached.set(key, { data, until: now + 300_000 });
+}
 
 async function universityJson(path) {
   const saved = cached.get(path);
@@ -10,8 +19,146 @@ async function universityJson(path) {
   const response = await fetch(origin + path, { signal: AbortSignal.timeout(8000), redirect: 'error' });
   if (!response.ok) throw new Error('University materials are temporarily unavailable.');
   const data = await response.json();
-  cached.set(path, { data, until: Date.now() + 300_000 });
+  cacheSet(path, data);
   return data;
+}
+
+async function universityText(path) {
+  const saved = cached.get(path);
+  if (saved?.until > Date.now()) return saved.data;
+  const response = await fetch(origin + path, { signal: AbortSignal.timeout(8000), redirect: 'error' });
+  if (!response.ok) throw new Error('University materials are temporarily unavailable.');
+  const data = await response.text();
+  cacheSet(path, data);
+  return data;
+}
+
+function decodeHtmlEntities(input) {
+  return input
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
+      const cp = parseInt(hex, 16);
+      return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    })
+    .replace(/&#(\d+);/g, (_, dec) => {
+      const cp = parseInt(dec, 10);
+      return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    });
+}
+
+function inlineHtmlToMarkdown(html) {
+  return decodeHtmlEntities(
+    html
+      .replace(/<a[^>]*role="anchor"[^>]*>[\s\S]*?<\/a>/gi, '')
+      .replace(/<br\s*\/?>/gi, ' ')
+      .replace(/<code[^>]*>([\s\S]*?)<\/code>/gi, (_, code) => '`' + decodeHtmlEntities(code.replace(/<[^>]+>/g, '')) + '`')
+      .replace(/<(strong|b)[^>]*>([\s\S]*?)<\/\1>/gi, (_, __, inner) => `**${inner.trim()}**`)
+      .replace(/<(em|i)[^>]*>([\s\S]*?)<\/\1>/gi, (_, __, inner) => `*${inner.trim()}*`)
+      .replace(/<[^>]+>/g, '')
+  ).replace(/[ \t]+/g, ' ').trim();
+}
+
+function extractMemoPaneHtml(pageHtml) {
+  const marker = pageHtml.indexOf('data-exam-pane="memo"');
+  if (marker === -1) return '';
+  const openEnd = pageHtml.indexOf('>', marker);
+  if (openEnd === -1) return '';
+  let depth = 1;
+  let pos = openEnd + 1;
+  const tagPattern = /<\/?div\b[^>]*>/gi;
+  tagPattern.lastIndex = pos;
+  let match;
+  while ((match = tagPattern.exec(pageHtml)) !== null) {
+    if (match[0].startsWith('</')) depth--;
+    else if (!match[0].endsWith('/>')) depth++;
+    if (depth === 0) return pageHtml.slice(openEnd + 1, match.index);
+  }
+  return '';
+}
+
+function memoHtmlToMarkdown(paneHtml) {
+  let out = paneHtml.replace(/<a[^>]*role="anchor"[^>]*>[\s\S]*?<\/a>/gi, '');
+
+  // Pre/code blocks
+  out = out.replace(/<pre[^>]*>\s*<code[^>]*>([\s\S]*?)<\/code>\s*<\/pre>/gi, (_, code) => {
+    return `\n\n\`\`\`\n${decodeHtmlEntities(code.replace(/<[^>]+>/g, '')).trimEnd()}\n\`\`\`\n\n`;
+  });
+
+  // GFM tables
+  out = out.replace(/<table[^>]*>([\s\S]*?)<\/table>/gi, (_, tableInner) => {
+    const rows = [];
+    const rowRe = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+    let rm;
+    while ((rm = rowRe.exec(tableInner)) !== null) {
+      const cells = [];
+      const cellRe = /<(th|td)[^>]*>([\s\S]*?)<\/\1>/gi;
+      let cm;
+      while ((cm = cellRe.exec(rm[1])) !== null) {
+        cells.push(inlineHtmlToMarkdown(cm[2]).replace(/\|/g, '\\|'));
+      }
+      if (cells.length) rows.push(cells);
+    }
+    if (!rows.length) return '';
+    const colCount = Math.max(...rows.map(r => r.length));
+    const pad = r => Array.from({ length: colCount }, (_, idx) => r[idx] ?? '');
+    const header = `| ${pad(rows[0]).join(' | ')} |`;
+    const sep = `| ${Array.from({ length: colCount }, () => '---').join(' | ')} |`;
+    const body = rows.slice(1).map(r => `| ${pad(r).join(' | ')} |`).join('\n');
+    return `\n\n${header}\n${sep}${body ? '\n' + body : ''}\n\n`;
+  });
+
+  // Headings
+  out = out.replace(/<h([1-6])[^>]*>([\s\S]*?)<\/h\1>/gi, (_, level, inner) => {
+    return `\n\n${'#'.repeat(Number(level))} ${inlineHtmlToMarkdown(inner)}\n\n`;
+  });
+
+  // Horizontal rules
+  out = out.replace(/<hr\s*\/?>/gi, '\n\n---\n\n');
+
+  // Lists (handle ordered and unordered cleanly)
+  const convertLists = (html) => {
+    let changed = true;
+    let result = html;
+    let guard = 0;
+    while (changed && guard++ < 5) {
+      changed = false;
+      result = result.replace(/<(ul|ol)[^>]*>((?:(?!<(?:ul|ol)\b)[\s\S])*?)<\/\1>/gi, (_, tag, inner) => {
+        changed = true;
+        let idx = 1;
+        const lines = [];
+        const liRe = /<li[^>]*>([\s\S]*?)<\/li>/gi;
+        let lm;
+        while ((lm = liRe.exec(inner)) !== null) {
+          const prefix = tag.toLowerCase() === 'ol' ? `${idx++}. ` : '- ';
+          const text = inlineHtmlToMarkdown(lm[1]);
+          if (text) lines.push(prefix + text);
+        }
+        return `\n\n${lines.join('\n')}\n\n`;
+      });
+    }
+    return result;
+  };
+  out = convertLists(out);
+
+  // Blockquotes & paragraphs
+  out = out.replace(/<blockquote[^>]*>([\s\S]*?)<\/blockquote>/gi, (_, inner) => {
+    const lines = inlineHtmlToMarkdown(inner).split(/\n+/).filter(Boolean);
+    return `\n\n${lines.map(l => '> ' + l).join('\n')}\n\n`;
+  });
+  out = out.replace(/<p[^>]*>([\s\S]*?)<\/p>/gi, (_, inner) => `\n\n${inlineHtmlToMarkdown(inner)}\n\n`);
+
+  // Strip any remaining wrappers/tags and normalize blank lines
+  out = decodeHtmlEntities(out.replace(/<[^>]+>/g, ''))
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return out;
 }
 
 async function lecture(req) {
@@ -24,9 +171,17 @@ async function lecture(req) {
   return { manifest, item, data };
 }
 
+function safeJsonParse(raw, fallback) {
+  try {
+    return typeof raw === 'string' && raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 function getAttempt(row, includeQuestions = false) {
-  const questions = JSON.parse(row.questions);
-  const answers = JSON.parse(row.answers);
+  const questions = safeJsonParse(row.questions, []);
+  const answers = safeJsonParse(row.answers, {});
   const submitted = row.finished_at != null;
   const show = q => submitted || (row.mode === 'practice' && Object.hasOwn(answers, q.id));
   return {
@@ -117,10 +272,18 @@ export function mountUniversityVault(app, auth, db) {
         const index = await universityJson('/static/contentIndex.json');
         const entry = Object.values(index).find(note => typeof note.filePath === 'string' &&
           note.filePath.startsWith('Exams/' + found.manifest.course + '/') && note.title === found.item.title);
-        if (typeof entry?.content === 'string') {
+        if (typeof entry?.slug === 'string' && entry.slug.startsWith('exams/')) {
+          const slugPath = '/' + entry.slug.split('/').map(encodeURIComponent).join('/');
+          memoUrl = origin + slugPath;
+          try {
+            const pageHtml = await universityText(slugPath);
+            const paneHtml = extractMemoPaneHtml(pageHtml);
+            if (paneHtml) memo = memoHtmlToMarkdown(paneHtml);
+          } catch { /* Fall back to plain contentIndex text below. */ }
+        }
+        if (!memo && typeof entry?.content === 'string') {
           memo = entry.content.split('Loading interactive quiz')[0].replace(/^.*Exam Hub.*\n+/, '').trim()
             .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
-          if (typeof entry.slug === 'string' && entry.slug.startsWith('exams/')) memoUrl = origin + '/' + entry.slug.split('/').map(encodeURIComponent).join('/');
         }
       } catch { /* Still serve quizzes if the reference index is unavailable. */ }
     }
@@ -166,8 +329,8 @@ export function mountUniversityVault(app, auth, db) {
     if (row.finished_at != null || row.revision !== req.body?.revision) {
       return res.json({ attempt: getAttempt(row, true), conflict: true });
     }
-    const questions = JSON.parse(row.questions);
-    const answers = JSON.parse(row.answers);
+    const questions = safeJsonParse(row.questions, []);
+    const answers = safeJsonParse(row.answers, {});
     const submit = req.body.action === 'submit';
     if (!submit) {
       const q = questions.find(q => q.id === req.body.questionId);
@@ -233,8 +396,8 @@ export function mountUniversityVault(app, auth, db) {
     for (const row of recent) {
       if (checked.has(row.lecture)) continue;
       checked.add(row.lecture);
-      const answers = JSON.parse(row.answers);
-      const missed = JSON.parse(row.questions).filter(q => Object.hasOwn(answers, q.id) && answers[q.id] !== q.correctIndex).length;
+      const answers = safeJsonParse(row.answers, {});
+      const missed = safeJsonParse(row.questions, []).filter(q => Object.hasOwn(answers, q.id) && answers[q.id] !== q.correctIndex).length;
       if (missed) topics.set(row.title, missed);
     }
     res.json({ blocks: rows, goals, topics: [...topics].sort((a,b) => b[1] - a[1]).map(([title, missed]) => ({title, missed})) });

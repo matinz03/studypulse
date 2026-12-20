@@ -228,16 +228,34 @@ function sanitizeUser(u) {
 }
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
 app.use(express.json({ limit: '1mb' }));
 
-// Sliding-window auth rate limiter (20 attempts per 15 min per IP)
+// Sliding-window auth rate limiter (20 attempts per 15 min per IP) with bounded pruning
 const authRateMap = new Map();
+const AUTH_RATE_WINDOW_MS = 15 * 60_000;
+function pruneAuthRateMap(now = Date.now()) {
+  for (const [key, times] of authRateMap) {
+    const kept = times.filter((t) => now - t < AUTH_RATE_WINDOW_MS);
+    if (kept.length === 0) authRateMap.delete(key);
+    else authRateMap.set(key, kept);
+  }
+}
+setInterval(() => pruneAuthRateMap(), AUTH_RATE_WINDOW_MS).unref();
+
 function authRateLimit(req, res, next) {
   const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
   const now = Date.now();
-  const windowMs = 15 * 60_000;
-  const recent = (authRateMap.get(ip) || []).filter((t) => now - t < windowMs);
+  if (authRateMap.size > 500) pruneAuthRateMap(now);
+  const recent = (authRateMap.get(ip) || []).filter((t) => now - t < AUTH_RATE_WINDOW_MS);
   if (recent.length >= 20) {
     return res.status(429).json({ error: 'Too many authentication attempts. Please wait a few minutes.' });
   }
@@ -286,6 +304,17 @@ function parseJsonSafeLocal(str, fallback) {
   } catch {
     return fallback;
   }
+}
+
+function parsePositiveInt(value) {
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+function clampInt(value, fallback, min, max) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n)));
 }
 
 function getSyncedRoomTimer(nowMs = Date.now()) {
@@ -472,7 +501,12 @@ async function sendPushToUser(userId, payloadObj) {
   const payloadStr = JSON.stringify(payloadObj);
   for (const row of subs) {
     try {
-      await webpush.sendNotification(JSON.parse(row.subscription_json), payloadStr);
+      const sub = parseJsonSafeLocal(row.subscription_json, null);
+      if (!sub) {
+        db.prepare('DELETE FROM push_subscriptions WHERE id = ?').run(row.id);
+        continue;
+      }
+      await webpush.sendNotification(sub, payloadStr);
       sent += 1;
     } catch (err) {
       if (err?.statusCode === 404 || err?.statusCode === 410) {
@@ -545,8 +579,8 @@ app.post('/api/auth/register', authRateLimit, (req, res) => {
   if (!/^[a-z0-9_]{3,20}$/.test(usernameRaw)) {
     return res.status(400).json({ error: 'Username must be 3-20 characters (letters, numbers, underscore).' });
   }
-  if (password.length < 4) {
-    return res.status(400).json({ error: 'Password must be at least 4 characters.' });
+  if (password.length < 4 || password.length > 256) {
+    return res.status(400).json({ error: 'Password must be between 4 and 256 characters.' });
   }
 
   const existing = db.prepare('SELECT id FROM users WHERE username = ?').get(usernameRaw);
@@ -580,6 +614,7 @@ app.post('/api/auth/register', authRateLimit, (req, res) => {
 app.post('/api/auth/login', authRateLimit, (req, res) => {
   const username = String(req.body?.username || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
+  if (password.length > 256) return res.status(401).json({ error: 'Invalid username or password.' });
   const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
   if (!user || !verifyPassword(password, user.password_hash)) {
     return res.status(401).json({ error: 'Invalid username or password.' });
@@ -594,8 +629,8 @@ app.post('/api/auth/change-password', authMiddleware, (req, res) => {
   if (!verifyPassword(currentPassword, req.user.password_hash)) {
     return res.status(400).json({ error: 'Current password is incorrect.' });
   }
-  if (newPassword.length < 4) {
-    return res.status(400).json({ error: 'New password must be at least 4 characters.' });
+  if (newPassword.length < 4 || newPassword.length > 256) {
+    return res.status(400).json({ error: 'New password must be between 4 and 256 characters.' });
   }
   const nextVersion = (req.user.token_version || 1) + 1;
   db.prepare('UPDATE users SET password_hash = ?, token_version = ? WHERE id = ?').run(
@@ -1245,19 +1280,44 @@ app.get('/api/push/vapid-public-key', (_req, res) => {
 
 app.post('/api/push/subscribe', authMiddleware, (req, res) => {
   const sub = req.body?.subscription || req.body;
-  const endpoint = String(sub?.endpoint || '');
-  if (!endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) {
+  const endpoint = String(sub?.endpoint || '').trim();
+  if (!endpoint || endpoint.length > 2048 || !sub?.keys?.p256dh || !sub?.keys?.auth) {
     return res.status(400).json({ error: 'Invalid push subscription object' });
   }
+  let parsedEndpoint;
+  try {
+    parsedEndpoint = new URL(endpoint);
+  } catch {
+    return res.status(400).json({ error: 'Invalid push subscription URL' });
+  }
+  const host = parsedEndpoint.hostname.toLowerCase();
+  if (
+    parsedEndpoint.protocol !== 'https:' ||
+    host === 'localhost' ||
+    host === '::1' ||
+    host.endsWith('.local') ||
+    /^(127\.|10\.|0\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)
+  ) {
+    return res.status(400).json({ error: 'Push subscription endpoint must be a public HTTPS service' });
+  }
+  const existing = db.prepare('SELECT user_id FROM push_subscriptions WHERE endpoint = ?').get(endpoint);
+  if (existing && existing.user_id !== req.user.id) {
+    return res.status(409).json({ error: 'Push endpoint is already registered to another account' });
+  }
+  const cleanSub = {
+    endpoint,
+    keys: { p256dh: String(sub.keys.p256dh).slice(0, 256), auth: String(sub.keys.auth).slice(0, 128) },
+    ...(sub.expirationTime != null ? { expirationTime: sub.expirationTime } : {}),
+  };
   const now = Date.now();
   db.prepare(`
     INSERT INTO push_subscriptions (user_id, endpoint, subscription_json, created_at)
     VALUES (?, ?, ?, ?)
     ON CONFLICT(endpoint) DO UPDATE SET
-      user_id = excluded.user_id,
       subscription_json = excluded.subscription_json,
       created_at = excluded.created_at
-  `).run(req.user.id, endpoint, JSON.stringify(sub), now);
+    WHERE push_subscriptions.user_id = excluded.user_id
+  `).run(req.user.id, endpoint, JSON.stringify(cleanSub), now);
   res.status(201).json({ ok: true });
 });
 
@@ -1276,7 +1336,7 @@ app.post('/api/timer/schedule', authMiddleware, (req, res) => {
   const mode = String(req.body?.mode || 'pomodoro').slice(0, 20);
   const subjectName = String(req.body?.subjectName || 'Focus').slice(0, 40);
   const taskTitle = String(req.body?.taskTitle || '').slice(0, 100);
-  const durationSec = Math.max(5, Math.min(43200, Math.round(Number(req.body?.durationSec || 1500))));
+  const durationSec = clampInt(req.body?.durationSec, 1500, 5, 43200);
   if (!Number.isFinite(targetEndMs) || targetEndMs <= Date.now()) {
     return res.status(400).json({ error: 'Invalid targetEndMs timestamp' });
   }
@@ -1314,15 +1374,15 @@ function scheduleAndroidExpiry(userId, targetEndMs, mode, subjectName, taskTitle
 
 app.put('/api/timer/active', authMiddleware, (req, res) => {
   const mode = String(req.body?.mode || 'pomodoro').slice(0, 20);
-  const subjectId = req.body?.subjectId ? Number(req.body.subjectId) : null;
+  const subjectId = req.body?.subjectId ? parsePositiveInt(req.body.subjectId) : null;
   const subjectName = String(req.body?.subjectName || 'Focus').trim().slice(0, 40);
   const subjectColor = /^#[0-9a-fA-F]{6}$/.test(req.body?.subjectColor || '') ? req.body.subjectColor : '#10B981';
   const subcategory = normalizeSubcategory(req.body?.subcategory);
-  const taskId = req.body?.taskId ? Number(req.body.taskId) : null;
+  const taskId = req.body?.taskId ? parsePositiveInt(req.body.taskId) : null;
   const taskTitle = String(req.body?.taskTitle || '').slice(0, 100);
-  const targetSec = Math.max(0, Math.min(43200, Math.round(Number(req.body?.targetSec || 0))));
-  const startedAtMs = Math.max(0, Math.round(Number(req.body?.startedAtMs || Date.now())));
-  const accumulatedSec = Math.max(0, Math.min(43200, Math.round(Number(req.body?.accumulatedSec || 0))));
+  const targetSec = clampInt(req.body?.targetSec, 0, 0, 43200);
+  const startedAtMs = clampInt(req.body?.startedAtMs, Date.now(), 0, Date.now() + 86400_000 * 7);
+  const accumulatedSec = clampInt(req.body?.accumulatedSec, 0, 0, 43200);
   const isRunning = req.body?.isRunning ? 1 : 0;
   const strictMode = req.body?.strictMode ? 1 : 0;
   const deviceId = String(req.body?.deviceId || '').slice(0, 64);
@@ -1330,9 +1390,9 @@ app.put('/api/timer/active', authMiddleware, (req, res) => {
   if (androidTimerId && db.prepare('SELECT 1 FROM study_session_requests WHERE user_id = ? AND request_key = ?')
     .get(req.user.id, androidTimerId)) return res.status(409).json({ error: 'Focus session already finished' });
   const androidContext = androidTimerId ? JSON.stringify({
-    purityPct: Number(req.body?.androidPurity) || 100,
-    roomId: Number(req.body?.androidRoomId) || null,
-    wagerCoins: Number(req.body?.androidWager) || 0,
+    purityPct: clampInt(req.body?.androidPurity, 100, 10, 100),
+    roomId: req.body?.androidRoomId ? parsePositiveInt(req.body.androidRoomId) : null,
+    wagerCoins: clampInt(req.body?.androidWager, 0, 0, 1000),
   }) : null;
   const previous = db.prepare('SELECT updated_at FROM active_timers WHERE user_id = ?').get(req.user.id);
   const now = Math.max(Date.now(), (previous?.updated_at ?? 0) + 1);
@@ -1409,7 +1469,7 @@ app.delete('/api/timer/active', authMiddleware, (req, res) => {
 });
 
 app.get('/api/analytics/week', authMiddleware, (req, res) => {
-  const offset = Math.max(-52, Math.min(0, Math.round(Number(req.query?.offset || 0))));
+  const offset = clampInt(req.query?.offset, 0, -52, 0);
   const baseWeekStart = getCalendarWeekStartMs(Date.now());
   const weekStartMs = baseWeekStart + offset * 7 * 86400_000;
   const weekEndMs = weekStartMs + 7 * 86400_000;
@@ -1530,7 +1590,8 @@ app.post('/api/subjects', authMiddleware, (req, res) => {
 });
 
 app.patch('/api/subjects/:id', authMiddleware, (req, res) => {
-  const id = Number(req.params.id);
+  const id = parsePositiveInt(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Invalid subject ID' });
   const existing = db.prepare('SELECT * FROM subjects WHERE id = ? AND user_id = ?').get(id, req.user.id);
   if (!existing) return res.status(404).json({ error: 'Subject not found' });
 
@@ -1567,7 +1628,7 @@ app.patch('/api/subjects/:id', authMiddleware, (req, res) => {
 });
 
 app.post('/api/subjects/reorder', authMiddleware, (req, res) => {
-  const orderedIds = Array.isArray(req.body?.orderedIds) ? req.body.orderedIds.map(Number).filter((n) => n > 0) : [];
+  const orderedIds = Array.isArray(req.body?.orderedIds) ? req.body.orderedIds.map(parsePositiveInt).filter(Boolean) : [];
   if (!orderedIds.length) return res.status(400).json({ error: 'orderedIds array required' });
   const tx = db.transaction(() => {
     const upd = db.prepare('UPDATE subjects SET sort_order = ? WHERE id = ? AND user_id = ?');
@@ -1578,8 +1639,8 @@ app.post('/api/subjects/reorder', authMiddleware, (req, res) => {
 });
 
 app.post('/api/subjects/merge', authMiddleware, (req, res) => {
-  const sourceId = Number(req.body?.sourceId);
-  const targetId = Number(req.body?.targetId);
+  const sourceId = parsePositiveInt(req.body?.sourceId);
+  const targetId = parsePositiveInt(req.body?.targetId);
   if (!sourceId || !targetId || sourceId === targetId) {
     return res.status(400).json({ error: 'Pick two distinct subjects to merge' });
   }
@@ -1605,7 +1666,8 @@ app.post('/api/subjects/merge', authMiddleware, (req, res) => {
 });
 
 app.delete('/api/subjects/:id', authMiddleware, (req, res) => {
-  const id = Number(req.params.id);
+  const id = parsePositiveInt(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Invalid subject ID' });
   const count = db.prepare('SELECT COUNT(*) AS c FROM subjects WHERE user_id = ?').get(req.user.id).c;
   if (count <= 1) {
     return res.status(400).json({ error: 'Keep at least one active subject' });
@@ -1618,7 +1680,7 @@ app.delete('/api/subjects/:id', authMiddleware, (req, res) => {
 app.post('/api/tasks', authMiddleware, (req, res) => {
   const title = String(req.body?.title || '').trim().slice(0, 100);
   const subjectName = String(req.body?.subjectName || 'Focus').trim().slice(0, 40);
-  const targetPomos = Math.max(1, Math.min(8, Math.round(Number(req.body?.targetPomos || 1))));
+  const targetPomos = clampInt(req.body?.targetPomos, 1, 1, 8);
   if (!title) return res.status(400).json({ error: 'Task title is required' });
   const now = Date.now();
   const info = db.prepare(
@@ -1637,14 +1699,15 @@ app.post('/api/tasks', authMiddleware, (req, res) => {
 });
 
 app.patch('/api/tasks/:id', authMiddleware, (req, res) => {
-  const id = Number(req.params.id);
+  const id = parsePositiveInt(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Invalid task ID' });
   const row = db.prepare('SELECT * FROM study_tasks WHERE id = ? AND user_id = ?').get(id, req.user.id);
   if (!row) return res.status(404).json({ error: 'Task not found' });
 
   const nextDone = req.body?.done !== undefined ? (req.body.done ? 1 : 0) : row.done;
   const nextCompleted =
     req.body?.completedPomos !== undefined
-      ? Math.max(0, Math.min(20, Math.round(Number(req.body.completedPomos))))
+      ? clampInt(req.body.completedPomos, row.completed_pomos, 0, 20)
       : row.completed_pomos;
   const nextTitle = req.body?.title !== undefined ? String(req.body.title).trim().slice(0, 100) || row.title : row.title;
 
@@ -1686,7 +1749,8 @@ app.patch('/api/tasks/:id', authMiddleware, (req, res) => {
 });
 
 app.delete('/api/tasks/:id', authMiddleware, (req, res) => {
-  const id = Number(req.params.id);
+  const id = parsePositiveInt(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Invalid task ID' });
   db.prepare('DELETE FROM study_tasks WHERE id = ? AND user_id = ?').run(id, req.user.id);
   res.json({ ok: true });
 });
@@ -1869,7 +1933,7 @@ app.post('/api/university/flashcards', authMiddleware, (req, res) => {
     let options = Array.isArray(req.body?.options)
       ? req.body.options.map((x) => String(x).trim().slice(0, 140)).filter(Boolean)
       : [];
-    let correctIndex = Math.max(0, Math.min(Math.max(0, options.length - 1), Number(req.body?.correctIndex || 0)));
+    let correctIndex = clampInt(req.body?.correctIndex, 0, 0, Math.max(0, options.length - 1));
     if (options.length < 2) {
       const auto = buildAutoMcqOptions(req.user.id, courseKey, back);
       options = auto.options;
@@ -1900,6 +1964,8 @@ app.post('/api/university/exam-complete', authMiddleware, (req, res) => {
   if (results.length === 0) return res.status(400).json({ error: 'Exam results are required' });
 
   let correctCount = 0;
+  let processedCount = 0;
+  const seenCardIds = new Set();
   const updCard = db.prepare(`
     UPDATE flashcards SET ease_factor = ?, interval_days = ?, repetitions = ?, next_review_at = ?, review_count = ?
     WHERE id = ? AND user_id = ?
@@ -1908,8 +1974,12 @@ app.post('/api/university/exam-complete', authMiddleware, (req, res) => {
 
   const tx = db.transaction(() => {
     for (const r of results) {
-      const card = getCard.get(Number(r.cardId), req.user.id);
+      const cardId = parsePositiveInt(r?.cardId);
+      if (!cardId || seenCardIds.has(cardId)) continue;
+      const card = getCard.get(cardId, req.user.id);
       if (!card) continue;
+      seenCardIds.add(cardId);
+      processedCount++;
       const isCorrect = Boolean(r.isCorrect);
       if (isCorrect) correctCount++;
       const sm2 = gradeFlashcardSm2(card, isCorrect ? 4 : 1);
@@ -1917,8 +1987,9 @@ app.post('/api/university/exam-complete', authMiddleware, (req, res) => {
     }
   });
   tx();
+  if (processedCount === 0) return res.status(400).json({ error: 'No matching flashcards found' });
 
-  const totalCount = results.length;
+  const totalCount = processedCount;
   const scorePct = Math.round((correctCount / Math.max(1, totalCount)) * 100);
   const xpEarned = correctCount * 12 + (scorePct >= 80 ? 40 : 15);
   const coinsEarned = correctCount * 3 + (scorePct >= 80 ? 15 : 5);
@@ -1949,9 +2020,10 @@ app.post('/api/university/exam-complete', authMiddleware, (req, res) => {
 });
 
 app.post('/api/university/review', authMiddleware, (req, res) => {
-  const cardId = Number(req.body?.cardId);
-  const grade = Number(req.body?.grade ?? 3);
-  const selectedIndex = req.body?.selectedIndex !== undefined ? Number(req.body.selectedIndex) : undefined;
+  const cardId = parsePositiveInt(req.body?.cardId);
+  if (!cardId) return res.status(400).json({ error: 'Invalid flashcard ID' });
+  const grade = clampInt(req.body?.grade, 3, 0, 5);
+  const selectedIndex = req.body?.selectedIndex !== undefined ? clampInt(req.body.selectedIndex, -1, -1, 10) : undefined;
   const card = db.prepare('SELECT * FROM flashcards WHERE id = ? AND user_id = ?').get(cardId, req.user.id);
   if (!card) return res.status(404).json({ error: 'Flashcard not found' });
 
@@ -1990,7 +2062,7 @@ app.post('/api/university/review', authMiddleware, (req, res) => {
 });
 
 app.post('/api/university/notes', authMiddleware, (req, res) => {
-  const id = req.body?.id ? Number(req.body.id) : null;
+  const id = req.body?.id ? parsePositiveInt(req.body.id) : null;
   const subjectName = String(req.body?.subjectName || 'Study Session').trim().slice(0, 60);
   const title = String(req.body?.title || '').trim().slice(0, 120);
   const contentMd = String(req.body?.contentMd || '').trim().slice(0, 4000);
@@ -2030,17 +2102,19 @@ app.post('/api/university/notes', authMiddleware, (req, res) => {
 });
 
 app.delete('/api/university/notes/:id', authMiddleware, (req, res) => {
-  db.prepare('DELETE FROM study_notes WHERE id = ? AND user_id = ?').run(Number(req.params.id), req.user.id);
+  const id = parsePositiveInt(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Invalid note ID' });
+  db.prepare('DELETE FROM study_notes WHERE id = ? AND user_id = ?').run(id, req.user.id);
   res.json({ ok: true });
 });
 
 app.post('/api/university/exams', authMiddleware, (req, res) => {
-  const id = req.body?.id ? Number(req.body.id) : null;
+  const id = req.body?.id ? parsePositiveInt(req.body.id) : null;
   const courseKey = String(req.body?.courseKey || 'custom').slice(0, 32);
   const subjectName = String(req.body?.subjectName || 'Focus').trim().slice(0, 60);
   const examTitle = String(req.body?.examTitle || `${subjectName} Exam`).trim().slice(0, 80);
   const examDate = String(req.body?.examDate || '2027-01-30').slice(0, 12);
-  const targetHours = Math.max(2, Math.min(300, Math.round(Number(req.body?.targetHours || 40))));
+  const targetHours = clampInt(req.body?.targetHours, 40, 2, 300);
 
   if (id) {
     db.prepare('UPDATE exam_goals SET subject_name = ?, exam_title = ?, exam_date = ?, target_hours = ? WHERE id = ? AND user_id = ?').run(
@@ -2072,15 +2146,15 @@ const saveStudySession = db.transaction((req, requestKey) => {
       .get(req.user.id, requestKey);
     if (saved) {
       const session = db.prepare('SELECT * FROM study_sessions WHERE id = ?').get(saved.session_id) || null;
-      return { result: { ...JSON.parse(saved.result_json), session }, repeated: true };
+      return { result: { ...parseJsonSafeLocal(saved.result_json, {}), session }, repeated: true };
     }
   }
   const subjectName = String(req.body?.subjectName || 'Focus Block').trim().slice(0, 40);
   const subjectColor = /^#[0-9a-fA-F]{6}$/.test(req.body?.subjectColor || '') ? req.body.subjectColor : '#10B981';
   const subcategory = normalizeSubcategory(req.body?.subcategory);
   const mode = String(req.body?.mode || 'pomodoro').slice(0, 20);
-  const durationSec = Math.max(5, Math.min(43200, Math.round(Number(req.body?.durationSec || 0))));
-  const purityPct = Math.max(10, Math.min(100, Math.round(Number(req.body?.purityPct ?? 100))));
+  const durationSec = clampInt(req.body?.durationSec, 5, 5, 43200);
+  const purityPct = clampInt(req.body?.purityPct, 100, 10, 100);
   const strictMode = Boolean(req.body?.strictMode);
   const taskId = Number(req.body?.taskId || 0) || null;
   const note = String(req.body?.note || '').trim().slice(0, 280);
@@ -2212,7 +2286,7 @@ const controlAndroidTimer = db.transaction((user, claims, action, revision) => {
     const saved = !expired && row.mode !== 'break' && elapsed >= 5 ? saveStudySession({
       user,
       body: {
-        ...JSON.parse(row.android_context_json || '{}'),
+        ...parseJsonSafeLocal(row.android_context_json, {}),
         subjectName: row.subject_name,
         subjectColor: row.subject_color,
         subcategory: row.subcategory,
@@ -2426,12 +2500,13 @@ app.post('/api/sessions/restore', authMiddleware, (req, res) => {
         SELECT * FROM deleted_study_sessions WHERE user_id = ? AND created_at = ? AND deleted_at >= ?
         ORDER BY id DESC
       `).all(userId, Number(submitted.createdAt), since).find(entry => {
-        const original = JSON.parse(entry.snapshot_json);
-        return original.subject_name === submitted.subjectName && original.duration_sec === Number(submitted.durationSec);
+        const original = parseJsonSafeLocal(entry.snapshot_json, null);
+        return original && original.subject_name === submitted.subjectName && original.duration_sec === Number(submitted.durationSec);
       });
     if (!receipt) return null;
     if (receipt.restored_id !== null) return { id: receipt.restored_id, existing: true };
-    const original = JSON.parse(receipt.snapshot_json);
+    const original = parseJsonSafeLocal(receipt.snapshot_json, null);
+    if (!original) return null;
     const info = db.prepare(`
       INSERT INTO study_sessions (user_id, subject_name, subject_color, subcategory, mode, duration_sec, purity_pct, xp_earned, note, shared_to_feed, created_at)
       VALUES (@user_id, @subject_name, @subject_color, @subcategory, @mode, @duration_sec, @purity_pct, @xp_earned, @note, @shared_to_feed, @created_at)
@@ -2448,7 +2523,7 @@ app.post('/api/sessions/restore', authMiddleware, (req, res) => {
 });
 
 app.post('/api/friends/toggle', authMiddleware, (req, res) => {
-  const friendId = Number(req.body?.friendId);
+  const friendId = parsePositiveInt(req.body?.friendId);
   if (!friendId || friendId === req.user.id) return res.status(400).json({ error: 'Invalid friend ID' });
   const target = db.prepare('SELECT id, display_name FROM users WHERE id = ?').get(friendId);
   if (!target) return res.status(404).json({ error: 'User not found' });
@@ -2466,7 +2541,8 @@ app.post('/api/friends/toggle', authMiddleware, (req, res) => {
 });
 
 app.post('/api/friends/nudge', authMiddleware, (req, res) => {
-  const friendId = Number(req.body?.friendId);
+  const friendId = parsePositiveInt(req.body?.friendId);
+  if (!friendId || friendId === req.user.id) return res.status(400).json({ error: 'Invalid friend ID' });
   const target = db.prepare('SELECT id, display_name FROM users WHERE id = ?').get(friendId);
   if (!target) return res.status(404).json({ error: 'User not found' });
 
@@ -2481,9 +2557,10 @@ app.post('/api/friends/nudge', authMiddleware, (req, res) => {
 });
 
 app.post('/api/feed/:id/react', authMiddleware, (req, res) => {
-  const sessionId = Number(req.params.id);
+  const sessionId = parsePositiveInt(req.params.id);
+  if (!sessionId) return res.status(400).json({ error: 'Invalid session ID' });
   const emoji = String(req.body?.emoji || '🔥').slice(0, 8);
-  const session = db.prepare('SELECT id FROM study_sessions WHERE id = ?').get(sessionId);
+  const session = db.prepare('SELECT id FROM study_sessions WHERE id = ? AND (shared_to_feed = 1 OR user_id = ?)').get(sessionId, req.user.id);
   if (!session) return res.status(404).json({ error: 'Session not found' });
 
   const exists = db.prepare('SELECT 1 FROM feed_reactions WHERE session_id = ? AND user_id = ? AND emoji = ?').get(sessionId, req.user.id, emoji);
@@ -2497,10 +2574,11 @@ app.post('/api/feed/:id/react', authMiddleware, (req, res) => {
 });
 
 app.post('/api/feed/:id/comment', authMiddleware, (req, res) => {
-  const sessionId = Number(req.params.id);
+  const sessionId = parsePositiveInt(req.params.id);
+  if (!sessionId) return res.status(400).json({ error: 'Invalid session ID' });
   const content = String(req.body?.content || '').trim().slice(0, 280);
   if (!content) return res.status(400).json({ error: 'Comment cannot be empty' });
-  const session = db.prepare('SELECT id FROM study_sessions WHERE id = ?').get(sessionId);
+  const session = db.prepare('SELECT id FROM study_sessions WHERE id = ? AND (shared_to_feed = 1 OR user_id = ?)').get(sessionId, req.user.id);
   if (!session) return res.status(404).json({ error: 'Session not found' });
 
   const now = Date.now();
@@ -2541,8 +2619,9 @@ app.post('/api/rooms', authMiddleware, (req, res) => {
   res.status(201).json({ id: newId, name, topic, icon, accent, isPrivate: Boolean(isPrivate), inviteCode, quietMode: Boolean(quietMode) });
 });
 
-app.post('/api/rooms/:id/unlock', authMiddleware, (req, res) => {
-  const roomId = Number(req.params.id);
+app.post('/api/rooms/:id/unlock', authMiddleware, authRateLimit, (req, res) => {
+  const roomId = parsePositiveInt(req.params.id);
+  if (!roomId) return res.status(400).json({ error: 'Invalid room ID' });
   const room = db.prepare('SELECT * FROM study_rooms WHERE id = ?').get(roomId);
   if (!room) return res.status(404).json({ error: 'Room not found' });
   if (!room.is_private || room.created_by === req.user.id) {
@@ -2561,7 +2640,7 @@ app.post('/api/rooms/:id/unlock', authMiddleware, (req, res) => {
   res.json({ ok: true, roomId });
 });
 
-app.post('/api/rooms/join-invite', authMiddleware, (req, res) => {
+app.post('/api/rooms/join-invite', authMiddleware, authRateLimit, (req, res) => {
   const inviteCode = String(req.body?.inviteCode || '').trim();
   if (!inviteCode) return res.status(400).json({ error: 'Invite code required' });
   const room = db.prepare('SELECT * FROM study_rooms WHERE invite_code = ?').get(inviteCode);
@@ -2571,7 +2650,8 @@ app.post('/api/rooms/join-invite', authMiddleware, (req, res) => {
 });
 
 app.patch('/api/rooms/:id', authMiddleware, (req, res) => {
-  const roomId = Number(req.params.id);
+  const roomId = parsePositiveInt(req.params.id);
+  if (!roomId) return res.status(400).json({ error: 'Invalid room ID' });
   const room = db.prepare('SELECT * FROM study_rooms WHERE id = ?').get(roomId);
   if (!room) return res.status(404).json({ error: 'Room not found' });
   if (room.created_by && room.created_by !== req.user.id) {
@@ -2584,9 +2664,13 @@ app.patch('/api/rooms/:id', authMiddleware, (req, res) => {
 });
 
 app.delete('/api/rooms/:id', authMiddleware, (req, res) => {
-  const id = Number(req.params.id);
+  const id = parsePositiveInt(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Invalid room ID' });
   const room = db.prepare('SELECT * FROM study_rooms WHERE id = ?').get(id);
   if (!room) return res.status(404).json({ error: 'Room not found' });
+  if (!room.created_by || room.created_by !== req.user.id) {
+    return res.status(403).json({ error: 'Only the room creator can delete this study room' });
+  }
 
   const count = db.prepare('SELECT COUNT(*) AS c FROM study_rooms').get().c;
   if (count <= 1) {
@@ -2607,7 +2691,8 @@ app.delete('/api/rooms/:id', authMiddleware, (req, res) => {
 });
 
 app.post('/api/rooms/:id/chat', authMiddleware, (req, res) => {
-  const roomId = Number(req.params.id);
+  const roomId = parsePositiveInt(req.params.id);
+  if (!roomId) return res.status(400).json({ error: 'Invalid room ID' });
   const room = db.prepare('SELECT * FROM study_rooms WHERE id = ?').get(roomId);
   if (!room) return res.status(404).json({ error: 'Room not found' });
   if (room.is_private && room.created_by !== req.user.id) {
@@ -2642,22 +2727,28 @@ app.post('/api/rooms/:id/chat', authMiddleware, (req, res) => {
 });
 
 app.post('/api/rooms/:id/raid-strike', authMiddleware, (req, res) => {
-  const roomId = Number(req.params.id);
+  const roomId = parsePositiveInt(req.params.id);
+  if (!roomId) return res.status(400).json({ error: 'Invalid room ID' });
   const room = db.prepare('SELECT id FROM study_rooms WHERE id = ?').get(roomId);
   if (!room) return res.status(404).json({ error: 'Room not found' });
 
-  const gp = ensureGameProfile(db, req.user.id);
-  if ((gp.energy || 0) < 1) {
+  const strikeTx = db.transaction(() => {
+    ensureGameProfile(db, req.user.id);
+    const spend = db.prepare(
+      'UPDATE game_profiles SET energy = energy - 1, shards = shards + 8, updated_at = ? WHERE user_id = ? AND energy >= 1'
+    ).run(Date.now(), req.user.id);
+    if (!spend.changes) return null;
+    const st = buildGameState(db, req.user, getUserStudyStats(req.user.id));
+    const dmg = Math.max(25, Math.round(st.heroStats.atk * 3));
+    db.prepare('UPDATE users SET xp = xp + 15 WHERE id = ?').run(req.user.id);
+    const raid = applyRaidDamageToRoom(roomId, req.user, dmg);
+    return { dmg, raid };
+  });
+  const outcome = strikeTx();
+  if (!outcome) {
     return res.status(400).json({ error: 'Need at least 1 ⚡ Energy to launch a Raid Strike!' });
   }
-  const st = buildGameState(db, req.user, getUserStudyStats(req.user.id));
-  const dmg = Math.max(25, Math.round(st.heroStats.atk * 3));
-  db.prepare('UPDATE game_profiles SET energy = energy - 1, shards = shards + 8, updated_at = ? WHERE user_id = ?').run(
-    Date.now(),
-    req.user.id
-  );
-  db.prepare('UPDATE users SET xp = xp + 15 WHERE id = ?').run(req.user.id);
-  const raid = applyRaidDamageToRoom(roomId, req.user, dmg);
+  const { dmg, raid } = outcome;
   broadcastPresence();
   const refreshedUser = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
   res.json({
@@ -2677,19 +2768,25 @@ app.post('/api/compete/duel', authMiddleware, (req, res) => {
   const weekMins = Math.round((weekSec || 0) / 60);
 
   if (action === 'claim') {
-    const duel = db.prepare('SELECT * FROM focus_duels WHERE user_id = ? ORDER BY id DESC LIMIT 1').get(req.user.id);
-    if (!duel || duel.claimed) return res.status(400).json({ error: 'No claimable duel' });
-    const progress = Math.max(0, weekMins - duel.user_start_mins);
-    if (progress < duel.target_mins) return res.status(400).json({ error: 'Reach duel goal minutes first!' });
-    const rewardCoins = duel.wager_coins * 2;
-    db.prepare('UPDATE focus_duels SET claimed = 1, status = ? WHERE id = ?').run('claimed', duel.id);
-    db.prepare('UPDATE users SET coins = coins + ?, xp = xp + 50 WHERE id = ?').run(rewardCoins, req.user.id);
-    return res.json({ ok: true, rewardCoins, user: buildFullUser(req.user.id) });
+    const claimTx = db.transaction(() => {
+      const duel = db.prepare('SELECT * FROM focus_duels WHERE user_id = ? ORDER BY id DESC LIMIT 1').get(req.user.id);
+      if (!duel || duel.claimed) return { error: 'No claimable duel' };
+      const progress = Math.max(0, weekMins - duel.user_start_mins);
+      if (progress < duel.target_mins) return { error: 'Reach duel goal minutes first!' };
+      const upd = db.prepare('UPDATE focus_duels SET claimed = 1, status = ? WHERE id = ? AND claimed = 0').run('claimed', duel.id);
+      if (!upd.changes) return { error: 'Duel already claimed' };
+      const rewardCoins = duel.wager_coins * 2;
+      db.prepare('UPDATE users SET coins = coins + ?, xp = xp + 50 WHERE id = ?').run(rewardCoins, req.user.id);
+      return { rewardCoins };
+    });
+    const outcome = claimTx();
+    if (outcome.error) return res.status(400).json({ error: outcome.error });
+    return res.json({ ok: true, rewardCoins: outcome.rewardCoins, user: buildFullUser(req.user.id) });
   }
 
-  const targetMins = Math.max(15, Math.min(600, Math.round(Number(req.body?.targetMins || 60))));
-  const wagerCoins = Math.max(5, Math.min(100, Math.round(Number(req.body?.wagerCoins || 20))));
-  const oppId = req.body?.opponentId ? Number(req.body.opponentId) : null;
+  const targetMins = clampInt(req.body?.targetMins, 60, 15, 600);
+  const wagerCoins = clampInt(req.body?.wagerCoins, 20, 5, 100);
+  const oppId = req.body?.opponentId ? parsePositiveInt(req.body.opponentId) : null;
   const oppUser = oppId ? db.prepare('SELECT id, display_name, avatar FROM users WHERE id = ?').get(oppId) : null;
   const oppWeekSec = oppUser
     ? db.prepare('SELECT COALESCE(SUM(duration_sec), 0) AS s FROM study_sessions WHERE user_id = ? AND created_at >= ?').get(oppUser.id, weekStartMs).s
@@ -2735,7 +2832,9 @@ app.patch('/api/profile', authMiddleware, (req, res) => {
   const bio = req.body?.bio !== undefined ? String(req.body.bio).trim().slice(0, 140) : req.user.bio;
   const avatar = req.body?.avatar ? String(req.body.avatar).slice(0, 8) : req.user.avatar;
   const themeColor = /^#[0-9a-fA-F]{6}$/.test(req.body?.themeColor || '') ? req.body.themeColor : req.user.theme_color;
-  const dailyGoalMins = req.body?.dailyGoalMins ? Math.max(15, Math.min(720, Math.round(Number(req.body.dailyGoalMins)))) : req.user.daily_goal_mins;
+  const dailyGoalMins = req.body?.dailyGoalMins !== undefined
+    ? clampInt(req.body.dailyGoalMins, req.user.daily_goal_mins, 15, 720)
+    : req.user.daily_goal_mins;
 
   db.prepare('UPDATE users SET display_name = ?, bio = ?, avatar = ?, theme_color = ?, daily_goal_mins = ? WHERE id = ?').run(
     displayName,
@@ -2766,7 +2865,7 @@ if (fs.existsSync(DIST_DIR)) {
 }
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ noServer: true });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
 
 server.on('upgrade', (request, socket, head) => {
   if (request.url?.startsWith('/ws')) {
@@ -2786,12 +2885,15 @@ wss.on('connection', (ws) => {
   ws.send(JSON.stringify({ type: 'presence_snapshot', rooms: buildRoomOccupants(rooms, null) }));
 
   ws.on('message', (raw) => {
+    const text = String(raw);
+    if (text.length > 8192) return;
     let msg;
     try {
-      msg = JSON.parse(String(raw));
+      msg = JSON.parse(text);
     } catch {
       return;
     }
+    if (!msg || typeof msg !== 'object') return;
 
     if (msg.type === 'auth') {
       const decoded = verifyToken(msg.token);
@@ -2826,6 +2928,11 @@ wss.on('connection', (ws) => {
     } else if (msg.type === 'timer_sync' && ws.userId) {
       const u = ws.userMeta || db.prepare('SELECT * FROM users WHERE id = ?').get(ws.userId);
       if (!u) return;
+      const rawColor = typeof msg.subjectColor === 'string' ? msg.subjectColor.trim() : '';
+      const safeColor = /^#[0-9a-fA-F]{3,8}$/.test(rawColor) ? rawColor : u.theme_color;
+      const rawElapsed = Number(msg.elapsedSec);
+      const safeElapsed = Number.isFinite(rawElapsed) && rawElapsed >= 0 ? Math.min(86400, Math.round(rawElapsed)) : 0;
+      const safeRoomId = Number.isInteger(Number(msg.roomId)) && Number(msg.roomId) > 0 ? Number(msg.roomId) : 1;
       livePresence.set(ws.userId, {
         userId: u.id,
         username: u.username,
@@ -2833,21 +2940,25 @@ wss.on('connection', (ws) => {
         avatar: u.avatar,
         themeColor: u.theme_color,
         status: ['studying', 'break', 'idle'].includes(msg.status) ? msg.status : 'idle',
-        roomId: Number(msg.roomId) || 1,
+        roomId: safeRoomId,
         subjectName: String(msg.subjectName || 'Focus').slice(0, 32),
-        subjectColor: String(msg.subjectColor || u.theme_color).slice(0, 16),
+        subjectColor: safeColor,
         taskTitle: String(msg.taskTitle || '').slice(0, 80),
         startedAtMs: Date.now(),
-        baseElapsedSec: Math.max(0, Math.round(Number(msg.elapsedSec || 0))),
+        baseElapsedSec: safeElapsed,
         mode: String(msg.mode || 'pomodoro').slice(0, 20),
       });
       broadcastPresence();
     } else if (msg.type === 'room_reaction' && ws.userId) {
+      const now = Date.now();
+      if (ws.lastReactionAt && now - ws.lastReactionAt < 350) return;
+      ws.lastReactionAt = now;
       const u = ws.userMeta;
+      const safeRoomId = Number.isInteger(Number(msg.roomId)) && Number(msg.roomId) > 0 ? Number(msg.roomId) : 1;
       broadcast({
         type: 'room_reaction',
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        roomId: Number(msg.roomId) || 1,
+        id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
+        roomId: safeRoomId,
         emoji: String(msg.emoji || '🔥').slice(0, 8),
         username: u?.username || 'peer',
         displayName: u?.display_name || 'Peer',

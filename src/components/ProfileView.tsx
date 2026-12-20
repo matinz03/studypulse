@@ -280,12 +280,15 @@ export function ProfileView({
     a.href = url;
     a.download = filename;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   function exportCsv() {
     const rows = ['date,subject,mode,duration_min,purity_pct,note,subcategory'];
-    const cell = (value: string) => `"${value.replace(/"/g, '""')}"`;
+    const cell = (value: string) => {
+      const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     for (const s of todayTimeline) {
       rows.push(
         [
@@ -317,7 +320,7 @@ export function ProfileView({
       lines.push(`UID:sp-${s.id}@study.matinz03.tech`);
       lines.push(`DTSTART:${fmt(s.createdAt - s.durationSec * 1000)}`);
       lines.push(`DTEND:${fmt(s.createdAt)}`);
-      lines.push(`SUMMARY:StudyPulse - ${s.subjectName} (${s.purityPct}% Purity)`);
+      lines.push(`SUMMARY:StudyPulse - ${s.subjectName}`);
       lines.push(`DESCRIPTION:${(s.note || 'Deep Focus Block').replace(/\n/g, ' ')}`);
       lines.push('END:VEVENT');
     }
@@ -352,7 +355,7 @@ export function ProfileView({
         const tm = new Date(s.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         ctx.fillStyle = themeMeta.preview.text;
         ctx.fillText(
-          `${tm}  ${s.subjectName.slice(0, 20).padEnd(20)}  ${Math.max(1, Math.round(s.durationSec / 60))}m · ${s.purityPct}%`,
+          `${tm}  ${s.subjectName.slice(0, 20).padEnd(20)}  ${Math.max(1, Math.round(s.durationSec / 60))}m`,
           28,
           y
         );
@@ -428,7 +431,7 @@ export function ProfileView({
         </div>
 
         {game.shadowSlave && (
-          <div className="p-3 rounded-2xl sp-inset border border-white/10 space-y-2 text-[11px]">
+          <div className="p-3 rounded-2xl sp-inset border border-[var(--studio-border)] space-y-2 text-[11px]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-extrabold text-white flex items-center gap-1.5">
                 <span>{game.shadowSlave.aspect.icon}</span>
@@ -437,20 +440,20 @@ export function ProfileView({
                   [{game.shadowSlave.aspect.name}]
                 </span>
               </div>
-              <span className="px-2 py-0.5 rounded-full sp-badge text-[10px] font-bold text-amber-200">
+              <span className="px-2 py-0.5 rounded-full sp-badge text-xs font-bold text-[var(--studio-accent)]">
                 [{game.shadowSlave.trueName}] • {game.shadowSlave.rank} {game.shadowSlave.coreClass.name}
               </span>
             </div>
-            <div className="flex flex-wrap gap-1.5 text-[10px]">
+            <div className="flex flex-wrap gap-1.5 text-xs">
               {game.shadowSlave.attributes.map((a) => (
-                <span key={a.id} className="px-2 py-0.5 rounded bg-white/5 border border-white/15 font-bold text-slate-200">
+                <span key={a.id} className="px-2 py-0.5 rounded bg-[var(--studio-raised)] border border-[var(--studio-border)] font-bold text-[var(--sp-fg-soft)]">
                   [{a.name}]
                 </span>
               ))}
-              <span className="px-2 py-0.5 rounded bg-rose-500/15 border border-rose-400/40 font-bold text-rose-200">
+              <span className="px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/40 font-bold text-rose-500">
                 Flaw: [{game.shadowSlave.flaw.name}]
               </span>
-              <span className="px-2 py-0.5 rounded sp-badge text-slate-300">
+              <span className="px-2 py-0.5 rounded sp-badge text-[var(--sp-fg-soft)]">
                 Shades: {game.shadowSlave.slainShades.count} • Memories: {game.shadowSlave.memories.length}
               </span>
             </div>
@@ -459,7 +462,7 @@ export function ProfileView({
 
         {/* Inline Account Settings & Security 2-Tab Drawer */}
         {editing && (
-          <div className="pt-3 border-t border-white/10 space-y-3">
+          <div className="pt-3 border-t border-[var(--studio-border)] space-y-3">
             <div className="grid grid-cols-2 p-1 rounded-xl sp-inset max-w-[240px]">
               <button
                 type="button"
@@ -602,7 +605,7 @@ export function ProfileView({
                   </form>
                 )}
 
-                <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+                <div className="pt-2 border-t border-[var(--studio-border)] flex flex-wrap items-center justify-between gap-2">
                   {onLogoutAllDevices && (
                     <button
                       type="button"
@@ -625,7 +628,7 @@ export function ProfileView({
           </div>
         )}
 
-        {/* Unified 4-Tile KPI Bento Strip (Total Hours, Streak, Purity, Today's Goal Progress) */}
+        {/* Unified 3-Tile KPI Bento Strip (Total Hours, Streak, Today's Goal Progress) */}
         <div className="studio-profile-metrics">
           <div className="p-2.5 rounded-2xl sp-inset text-center">
             <div className="studio-profile-stat text-white">
@@ -641,11 +644,6 @@ export function ProfileView({
             <div className="text-[10px] text-slate-400">Current Streak</div>
           </div>
 
-          <div className="p-2.5 rounded-2xl sp-inset text-center">
-            <div className="studio-profile-stat text-white">{user.avgPurity}%</div>
-            <div className="text-[10px] text-slate-400">Avg Purity</div>
-          </div>
-
           <div className="p-2.5 rounded-2xl sp-inset flex flex-col justify-between">
             <div className="flex items-center justify-between text-[10px]">
               <span className="text-slate-400 flex items-center gap-1">
@@ -656,7 +654,7 @@ export function ProfileView({
             <div className="font-mono-num text-xs font-bold text-white truncate my-0.5">
               {user.todayMins}m / {user.dailyGoalMins}m
             </div>
-            <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div className="h-1.5 rounded-full bg-[var(--studio-border)] overflow-hidden">
               <motion.div
                 initial={{ width: 0 }}
                 animate={{ width: `${goalPct}%` }}
@@ -759,7 +757,7 @@ export function ProfileView({
                   <div className="px-2.5 py-1 rounded-xl sp-inset text-[10px] font-mono-num text-slate-200 flex items-center justify-between">
                     <span>{selectedDay.date}</span>
                     <span>
-                      {selectedDay.minutes}m (prev {selectedDay.prevMinutes}m) • {selectedDay.avgPurity}% purity
+                      {selectedDay.minutes}m (prev {selectedDay.prevMinutes}m)
                     </span>
                   </div>
                 )}
@@ -781,7 +779,7 @@ export function ProfileView({
                         <div className="w-full flex-1 flex items-end justify-center relative">
                           {prevPct > 0 && (
                             <div
-                              className="absolute bottom-0 w-full max-w-[22px] rounded-t-md border border-dashed border-white/25 bg-white/5"
+                              className="absolute bottom-0 w-full max-w-[22px] rounded-t-md border border-dashed border-[var(--studio-border)] bg-[var(--studio-raised)]"
                               style={{ height: `${prevPct}%` }}
                             />
                           )}
@@ -841,7 +839,7 @@ export function ProfileView({
                   })}
                 </div>
 
-                <div className="flex justify-between text-[9px] font-mono-num text-slate-500 mt-1.5">
+                <div className="flex justify-between text-[10px] font-mono-num text-[var(--sp-fg-muted)] mt-1.5">
                   <span>12a</span>
                   <span>6a</span>
                   <span>12p</span>
@@ -866,9 +864,8 @@ export function ProfileView({
                   </div>
                 </div>
                 <div className="glass-card rounded-2xl p-3 space-y-0.5">
-                  <div className="text-[9.5px] uppercase tracking-wider text-slate-400 font-bold">Week Purity &amp; Peak</div>
-                  <div className="text-xs font-mono-num font-extrabold text-white">{weeklyData.avgPurity}% avg</div>
-                  <div className="text-[10px] text-slate-400 truncate">{weeklyData.peakWindowLabel}</div>
+                  <div className="text-[9.5px] uppercase tracking-wider text-slate-400 font-bold">Peak Window</div>
+                  <div className="text-xs font-extrabold text-white truncate">{weeklyData.peakWindowLabel}</div>
                 </div>
                 <div className="glass-card rounded-2xl p-3 space-y-0.5">
                   <div className="text-[9.5px] uppercase tracking-wider text-slate-400 font-bold">Goal Consistency</div>
@@ -910,7 +907,7 @@ export function ProfileView({
               <div className="flex items-center gap-1 text-[10px] text-slate-400">
                 <span>Less</span>
                 <span
-                  className="w-2.5 h-2.5 rounded-sm inline-block border border-white/10"
+                  className="w-2.5 h-2.5 rounded-sm inline-block border border-[var(--studio-border)]"
                   style={{ backgroundColor: themeMeta.colors.track }}
                 />
                 <span
@@ -935,7 +932,7 @@ export function ProfileView({
                   <div
                     key={cell.date}
                     title={`${cell.date}: ${cell.minutes}m (${cell.count} sessions)`}
-                    className="w-3.5 h-3.5 rounded-[4px] border border-white/10 transition"
+                    className="w-3.5 h-3.5 rounded-[4px] border border-[var(--studio-border)] transition"
                     style={heatStyle(cell.minutes, themeMeta.colors.accent, themeMeta.colors.track)}
                   />
                 ))}
@@ -1036,7 +1033,7 @@ export function ProfileView({
                   <div
                     key={item.id}
                     className={`p-2.5 rounded-xl sp-inset text-[11px] space-y-1.5 border transition ${
-                      isEditingRow ? 'sm:col-span-2 border-white/25' : 'border-transparent'
+                      isEditingRow ? 'sm:col-span-2 border-[var(--sp-fg-muted)]' : 'border-transparent'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -1061,7 +1058,7 @@ export function ProfileView({
                         )}
                       </div>
                       <span className="font-mono-num text-[10px] text-slate-300 shrink-0">
-                        {Math.max(1, Math.round(item.durationSec / 60))}m · {item.purityPct}%
+                        {Math.max(1, Math.round(item.durationSec / 60))}m
                       </span>
                     </div>
 
@@ -1073,7 +1070,7 @@ export function ProfileView({
                     )}
 
                     {isEditingRow && onUpdateSession && (
-                      <div className="pt-2 border-t border-white/10 space-y-2">
+                      <div className="pt-2 border-t border-[var(--studio-border)] space-y-2">
                         {subjects.length > 0 && (
                           <div className="flex flex-wrap gap-1">
                             {subjects.map((sub) => (

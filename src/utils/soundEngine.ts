@@ -44,17 +44,21 @@ class AmbientSoundEngine {
     const AudioCtx =
       window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return null;
-    if (!this.ctx) this.ctx = new AudioCtx();
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
+    try {
+      if (!this.ctx) this.ctx = new AudioCtx();
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      if (!this.masterGain) {
+        const master = this.ctx.createGain();
+        master.gain.setValueAtTime(Math.max(0.01, this.volume * 0.55), this.ctx.currentTime);
+        master.connect(this.ctx.destination);
+        this.masterGain = master;
+      }
+      return this.ctx;
+    } catch {
+      return null;
     }
-    if (!this.masterGain) {
-      const master = this.ctx.createGain();
-      master.gain.setValueAtTime(Math.max(0.01, this.volume * 0.55), this.ctx.currentTime);
-      master.connect(this.ctx.destination);
-      this.masterGain = master;
-    }
-    return this.ctx;
   }
 
   /**

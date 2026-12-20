@@ -64,9 +64,18 @@ const writeSave = db.prepare(`
 `);
 const studyTotal = db.prepare("SELECT COALESCE(SUM(duration_sec), 0) AS seconds FROM study_sessions WHERE user_id = ? AND mode <> 'break'");
 
+function parseState(raw) {
+  try {
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 function load(userId) {
   const saved = getSave.get(userId);
-  const progress = saved ? JSON.parse(saved.state_json) : {
+  const parsed = saved ? parseState(saved.state_json) : null;
+  const progress = parsed || {
     spent: 0, attempts: 0, escapes: 0, lenses: 0, tower: 0, scout: null,
     run: null, recruited: ['wick'], squad: ['wick'], memory: 'iron',
     message: 'Your watchtower has gone dark. Inspect it, or take the east gate to the Observatory.',

@@ -48,6 +48,7 @@ export function ExamPhotoImport({ disabled, onUseDates, onCompare }: {
   const [monthFirst, setMonthFirst] = useState(false);
   const [calls, setCalls] = useState(false);
   const [working, setWorking] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   async function recognize(file?: File) {
@@ -103,6 +104,8 @@ export function ExamPhotoImport({ disabled, onUseDates, onCompare }: {
   }
   const eligible = rows.filter(row => row.inSession);
   const review = async (compare: boolean) => {
+    if (saving || working || disabled) return;
+    setSaving(true);
     setError('');
     try {
       if (compare) await onCompare(rows);
@@ -112,6 +115,7 @@ export function ExamPhotoImport({ disabled, onUseDates, onCompare }: {
         setStatus('Exam dates saved to your StudyPulse account.');
       }
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Couldn’t save the exam dates.'); }
+    finally { setSaving(false); }
   };
 
   return <section className="vault-question" aria-labelledby="exam-photo-title" onPaste={paste}>
@@ -156,10 +160,10 @@ export function ExamPhotoImport({ disabled, onUseDates, onCompare }: {
       <button type="button" disabled={disabled || working || rows.length >= 24}
         onClick={() => setRows(current => [...current, emptyExam()])}>Add a date manually</button>
       {rows.length > 0 && <button className="vault-primary" type="button"
-        disabled={disabled || working || rows.some(row => !row.title.trim() || !row.date)}
+        disabled={disabled || working || saving || rows.some(row => !row.title.trim() || !row.date)}
         onClick={() => void review(true)}>Save and compare exam calls</button>}
       {eligible.length > 0 && eligible.length <= 12 && <button type="button"
-        disabled={disabled || working || eligible.some(row => !row.title.trim() || !row.date)}
+        disabled={disabled || working || saving || eligible.some(row => !row.title.trim() || !row.date)}
         onClick={() => void review(false)}>Save dates and draft single-exam plan</button>}
     </div>
   </section>;

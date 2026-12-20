@@ -7,14 +7,11 @@ import {
   CheckCircle2,
   Plus,
   Volume2,
-  ShieldCheck,
   Sparkles,
   Users,
   Sun,
   X,
   Target,
-  Lock,
-  Unlock,
   PictureInPicture2,
   ListTodo,
   Trash2,
@@ -34,8 +31,11 @@ import {
   Coffee,
   Flame,
   SlidersHorizontal,
+  Bell,
+  BellOff,
 } from 'lucide-react';
 import { FocusSpirit, getSpiritStage } from './FocusSpirit';
+import { soundEngine } from '../utils/soundEngine';
 import { SubjectManagerModal, SUBJECT_PALETTE_12 } from './SubjectManagerModal';
 import { ActiveTimerState, Room, ShadowSlaveState, StudyTask, Subject, SubjectStat, TimerMode } from '../types';
 import { ThemeId, getThemeMeta, resolveAccent, readableThemeColor } from '../themes';
@@ -62,9 +62,6 @@ interface FocusViewProps {
   onChangeSubcategory: (name: string) => void;
   onSelectSubject: (s: Subject) => void;
   onCreateSubject: (name: string, color: string, icon: string) => Promise<void>;
-  purityPct: number;
-  strictMode: boolean;
-  onToggleStrictMode: () => void;
   wakeLocked: boolean;
   pipActive: boolean;
   onTogglePip: () => void;
@@ -162,9 +159,6 @@ export function FocusView({
   onChangeSubcategory,
   onSelectSubject,
   onCreateSubject,
-  purityPct,
-  strictMode,
-  onToggleStrictMode,
   wakeLocked,
   pipActive,
   onTogglePip,
@@ -296,6 +290,18 @@ export function FocusView({
       : [activeSubject, ...subjects.filter((s) => s.id !== activeSubject?.id).slice(0, 3)].filter(Boolean);
   const hiddenSubjectCount = Math.max(0, subjects.length - visibleSubjects.length);
 
+  const [sfxMuted, setSfxMuted] = useState(() => soundEngine.isSfxMuted());
+  const remainingGoalMins = Math.max(0, dailyGoalMins - todayMins);
+  const currentCycle = (pomoCycleCount % 4) + 1;
+  const QUICK_PRESETS = [15, 25, 45, 60, 90] as const;
+
+  function toggleSfxMuted() {
+    const next = !sfxMuted;
+    soundEngine.setSfxMuted(next);
+    setSfxMuted(next);
+    if (!next) soundEngine.playCompletionChime();
+  }
+
   return (
     <div className="focus-workspace">
       <section className="studio-panel focus-timer" aria-labelledby="focus-timer-heading">
@@ -315,20 +321,29 @@ export function FocusView({
         </div>
         <div className="focus-goal">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-200">
-                <Target className="w-3.5 h-3.5 opacity-80" />
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--sp-fg-soft)]">
+                <Target className="w-3.5 h-3.5 opacity-80" aria-hidden="true" />
                 <span>Daily goal</span>
               </span>
-              <span className="font-mono-num text-[11px] font-extrabold text-white">
-                {todayMins}m<span className="text-slate-400 font-normal">/{dailyGoalMins}m</span>
+              <span className="font-mono-num text-xs font-extrabold text-[var(--sp-fg)]">
+                {todayMins}m<span className="text-[var(--sp-fg-muted)] font-normal">/{dailyGoalMins}m</span>
               </span>
-              <span className="sp-badge px-1.5 py-0.5 rounded-full font-mono-num text-[10px] font-bold">
+              <span className="sp-badge px-2 py-0.5 rounded-full font-mono-num text-xs font-bold">
                 {goalPct}%
+              </span>
+              <span className="text-xs text-[var(--sp-fg-muted)] font-mono-num hidden sm:inline">
+                {remainingGoalMins === 0 ? 'Goal hit!' : `${remainingGoalMins}m left`}
+              </span>
+              <span
+                className="sp-badge px-2 py-0.5 rounded-full font-mono-num text-xs font-bold"
+                title="Pomodoro cycle progress (4 sessions per set)"
+              >
+                Cycle {currentCycle}/4
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="flex items-center gap-2 flex-wrap">
               <span
                 title={
                   timerSyncStatus === 'synced'
@@ -337,14 +352,21 @@ export function FocusView({
                       ? 'Syncing timer...'
                       : 'Offline — saved locally'
                 }
-                className="sp-badge px-2 py-1 rounded-full text-[10px] font-bold flex items-center gap-1 text-slate-300"
+                aria-label={
+                  timerSyncStatus === 'synced'
+                    ? 'Multi-device sync ready'
+                    : timerSyncStatus === 'syncing'
+                      ? 'Syncing timer'
+                      : 'Offline — saved locally'
+                }
+                className="sp-badge px-2.5 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 text-[var(--sp-fg-soft)]"
               >
                 {timerSyncStatus === 'syncing' ? (
-                  <RefreshCw className="w-3 h-3 animate-spin" />
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                 ) : timerSyncStatus === 'offline' ? (
-                  <CloudOff className="w-3 h-3 text-amber-300" />
+                  <CloudOff className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
                 ) : (
-                  <Cloud className="w-3 h-3 text-emerald-300" />
+                  <Cloud className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
                 )}
               </span>
               {currentRoom && (
@@ -352,15 +374,16 @@ export function FocusView({
                   type="button"
                   onClick={onGoToRooms}
                   title={`Seated in ${currentRoom.name} — tap to open room`}
-                  className="sp-badge px-2.5 py-1 rounded-full text-[10px] font-bold flex items-center gap-1.5 cursor-pointer hover:opacity-90"
+                  className="sp-badge px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 cursor-pointer hover:opacity-90"
                 >
                   <span
                     className="w-1.5 h-1.5 rounded-full animate-pulse"
                     style={{ backgroundColor: themeMeta.colors.accent }}
+                    aria-hidden="true"
                   />
-                  <span>{currentRoom.icon}</span>
-                  <span className="max-w-[96px] truncate hidden sm:inline">{currentRoom.name}</span>
-                  <Users className="w-3 h-3 opacity-75" />
+                  <span aria-hidden="true">{currentRoom.icon}</span>
+                  <span className="max-w-[110px] truncate hidden sm:inline">{currentRoom.name}</span>
+                  <Users className="w-3.5 h-3.5 opacity-75" aria-hidden="true" />
                   <span className="font-mono-num">{currentRoom.activeCount}</span>
                 </button>
               )}
@@ -378,11 +401,11 @@ export function FocusView({
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
               onSubmit={submitManual}
-              className="p-3 rounded-2xl sp-inset space-y-2 overflow-hidden"
+              className="p-4 rounded-2xl sp-inset space-y-3 overflow-hidden"
             >
-              <div className="flex items-center justify-between text-[11px] text-slate-300">
+              <div className="flex items-center justify-between text-xs text-[var(--sp-fg-soft)]">
                 <span>Log Offline {activeSubject.name} Block</span>
-                <span className="font-mono-num font-bold text-white">{manualMins} mins</span>
+                <span className="font-mono-num font-bold text-[var(--sp-fg)]">{manualMins} mins</span>
               </div>
               <input
                 type="range"
@@ -429,16 +452,16 @@ export function FocusView({
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
-              className="p-2.5 rounded-2xl sp-inset border border-white/20 flex flex-wrap items-center justify-between gap-2 overflow-hidden"
+              className="p-3 rounded-2xl sp-inset border border-[var(--studio-border)] flex flex-wrap items-center justify-between gap-2 overflow-hidden"
             >
               <div className="min-w-0">
-                <div className="text-[11px] font-extrabold text-white flex items-center gap-1.5">
-                  <RefreshCw className="w-3.5 h-3.5 text-sky-300" />
+                <div className="text-xs font-extrabold text-[var(--sp-fg)] flex items-center gap-1.5">
+                  <RefreshCw className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
                   <span>
                     {remoteTimer.isRunning ? 'Active session on another device' : 'Recovered paused session'}
                   </span>
                 </div>
-                <div className="text-[10px] text-slate-300 font-mono-num truncate">
+                <div className="text-xs text-[var(--sp-fg-muted)] font-mono-num truncate">
                   {remoteTimer.subjectName} • {formatClock(
                     remoteTimer.isRunning
                       ? remoteTimer.accumulatedSec + Math.max(0, Math.floor((Date.now() - remoteTimer.startedAtMs) / 1000))
@@ -446,11 +469,11 @@ export function FocusView({
                   )}
                 </div>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={onResumeRemoteTimer}
-                  className="px-2.5 py-1 rounded-xl sp-btn-primary text-[10px] font-extrabold cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl sp-btn-primary text-xs font-extrabold cursor-pointer"
                 >
                   Resume Here
                 </button>
@@ -458,7 +481,7 @@ export function FocusView({
                   <button
                     type="button"
                     onClick={onDiscardRemoteTimer}
-                    className="px-2.5 py-1 rounded-xl sp-badge text-[10px] font-bold cursor-pointer"
+                    className="px-3 py-1.5 rounded-xl sp-badge text-xs font-bold cursor-pointer"
                   >
                     Discard
                   </button>
@@ -488,12 +511,48 @@ export function FocusView({
           })}
         </div>
 
+        {/* One-Tap Quick Focus Duration Presets */}
+        {!isRunning && elapsedSec === 0 && (
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick duration presets">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--sp-fg-muted)] mr-1">
+              Quick
+            </span>
+            {QUICK_PRESETS.map((mins) => {
+              const active = mode === 'custom' && customMins === mins;
+              return (
+                <button
+                  key={mins}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    if (mode !== 'custom') onChangeMode('custom');
+                    onChangeCustomMins(mins);
+                  }}
+                  className={`px-2.5 py-1 min-h-[32px] rounded-full font-mono-num text-xs font-bold cursor-pointer border transition ${
+                    active ? 'sp-tab-active' : 'sp-inset text-[var(--sp-fg-soft)] hover:text-[var(--sp-fg)]'
+                  }`}
+                >
+                  {mins}m
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => onChangeMode('break')}
+              className="px-2.5 py-1 min-h-[32px] rounded-full text-xs font-bold cursor-pointer sp-badge hover:opacity-90 ml-auto inline-flex items-center gap-1"
+            >
+              <Coffee className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>5m Break</span>
+            </button>
+          </div>
+        )}
+
         {/* Custom Timer Duration Selector */}
         {mode === 'custom' && !isRunning && (
-          <div className="p-2.5 rounded-2xl sp-inset space-y-2">
+          <div className="p-3.5 rounded-2xl sp-inset space-y-2.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-slate-200">Custom Timer Length</span>
-              <span className="font-mono-num font-extrabold text-white">{customMins} mins</span>
+              <span className="font-bold text-[var(--sp-fg-soft)]">Custom Timer Length</span>
+              <span className="font-mono-num font-extrabold text-[var(--sp-fg)]">{customMins} mins</span>
             </div>
             <input
               type="range"
@@ -505,14 +564,14 @@ export function FocusView({
               onChange={(e) => onChangeCustomMins(Number(e.target.value))}
               className="w-full accent-current"
             />
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               {[15, 35, 45, 60, 90].map((m) => (
                 <button
                   key={m}
                   type="button"
                   onClick={() => onChangeCustomMins(m)}
-                  className={`flex-1 py-1 rounded-lg font-mono-num text-[11px] font-bold cursor-pointer transition ${
-                    customMins === m ? 'sp-tab-active' : 'sp-badge text-slate-300'
+                  className={`flex-1 py-1.5 rounded-lg font-mono-num text-xs font-bold cursor-pointer transition ${
+                    customMins === m ? 'sp-tab-active' : 'sp-badge text-[var(--sp-fg-soft)]'
                   }`}
                 >
                   {m}m
@@ -712,7 +771,7 @@ export function FocusView({
             />
             <div className="focus-field-label">Subject</div>
             {/* Compact Subject Selector Row (Progressive Disclosure for >4 subjects) */}
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Subject">
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Subject">
               {visibleSubjects.map((sub) => {
                 const selected = activeSubject?.id === sub.id;
                 return (
@@ -722,12 +781,12 @@ export function FocusView({
                     type="button"
                     onClick={() => onSelectSubject(sub)}
                     aria-pressed={selected}
-                    className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer border ${
-                      selected ? 'sp-tab-active font-bold' : 'sp-inset text-slate-300 hover:border-white/25'
+                    className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer border ${
+                      selected ? 'sp-tab-active font-bold' : 'sp-inset text-[var(--sp-fg-soft)] hover:border-[var(--studio-accent)]'
                     }`}
                   >
-                    <span>{sub.icon}</span>
-                    <span className="max-w-[130px] truncate">{sub.name}</span>
+                    <span aria-hidden="true">{sub.icon}</span>
+                    <span className="max-w-[140px] truncate">{sub.name}</span>
                   </motion.button>
                 );
               })}
@@ -735,28 +794,28 @@ export function FocusView({
                 <button
                   type="button"
                   onClick={() => setShowAllSubjects((v) => !v)}
-                  className="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold sp-badge text-slate-300 hover:text-white flex items-center gap-0.5 cursor-pointer"
+                  className="shrink-0 px-3 py-1.5 rounded-full text-xs font-bold sp-badge text-[var(--sp-fg-soft)] hover:text-[var(--sp-fg)] flex items-center gap-1 cursor-pointer"
                 >
                   <span>{showAllSubjects ? 'Less' : `+${hiddenSubjectCount} more`}</span>
-                  <ChevronDown className={`w-3 h-3 transition-transform ${showAllSubjects ? 'rotate-180' : ''}`} />
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showAllSubjects ? 'rotate-180' : ''}`} aria-hidden="true" />
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setAddingSubject((v) => !v)}
-                className="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold sp-badge text-slate-300 hover:text-white flex items-center gap-1 cursor-pointer"
+                className="shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold sp-badge text-[var(--sp-fg-soft)] hover:text-[var(--sp-fg)] flex items-center gap-1 cursor-pointer"
               >
-                {addingSubject ? <X className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+                {addingSubject ? <X className="w-3.5 h-3.5" aria-hidden="true" /> : <Plus className="w-3.5 h-3.5" aria-hidden="true" />}
                 <span>{addingSubject ? 'Cancel' : 'Subject'}</span>
               </button>
               {onDeleteSubject && (
                 <button
                   type="button"
                   onClick={() => setManageSubjects(true)}
-                  className="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold sp-badge text-slate-300 hover:text-white flex items-center gap-1 cursor-pointer"
+                  className="shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold sp-badge text-[var(--sp-fg-soft)] hover:text-[var(--sp-fg)] flex items-center gap-1 cursor-pointer"
                   title="Rename, recolor, reorder, or merge subjects"
                 >
-                  <SlidersHorizontal className="w-3 h-3" />
+                  <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Manage</span>
                 </button>
               )}
@@ -816,7 +875,7 @@ export function FocusView({
                           onClick={() => setNewSubColor(c)}
                           aria-label={`Subject color ${c}`}
                           aria-pressed={newSubColor === c}
-                          className={`w-5 h-5 rounded-full border border-white/25 cursor-pointer ${
+                          className={`w-5 h-5 rounded-full border border-[var(--studio-border)] cursor-pointer ${
                             newSubColor === c ? 'ring-2 ring-white scale-110' : 'opacity-70'
                           }`}
                           style={{ backgroundColor: c }}
@@ -837,36 +896,13 @@ export function FocusView({
 
             {/* Balanced Dial Telemetry Strip */}
             <div className="focus-options">
-              <div className="flex items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full sp-badge font-semibold">
-                  <ShieldCheck className="w-3.5 h-3.5 opacity-80" />
-                  Purity {purityPct}%
-                </span>
-                <button
-                  type="button"
-                  onClick={onToggleStrictMode}
-                  aria-pressed={strictMode}
-                  title={
-                    strictMode
-                      ? 'Strict Lock: 1.25x XP boost, penalizes app-switching even with PiP'
-                      : 'Multi-App PiP: Use external apps freely with PiP without Purity penalty'
-                  }
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-bold cursor-pointer border transition ${
-                    strictMode ? 'sp-btn-primary' : 'sp-badge hover:opacity-90'
-                  }`}
-                >
-                  {strictMode ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
-                  <span>{strictMode ? 'Strict 1.25x' : 'Multi-App'}</span>
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="sp-badge px-2 py-1 rounded-full text-[10px] font-mono-num font-bold inline-flex items-center gap-1">
-                  <Clock className="w-3 h-3 opacity-80" /> {(pomoCycleCount % 4) + 1}/4
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="sp-badge px-2.5 py-1.5 rounded-full text-xs font-mono-num font-bold inline-flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 opacity-80" aria-hidden="true" /> {(pomoCycleCount % 4) + 1}/4
                 </span>
                 {mode === 'stopwatch' && (
-                  <span className="sp-badge px-2 py-1 rounded-full text-[10px] font-mono-num font-bold inline-flex items-center gap-1">
-                    <Coffee className="w-3 h-3 opacity-80" /> +{Math.max(1, Math.floor(elapsedSec / 300))}m
+                  <span className="sp-badge px-2.5 py-1.5 rounded-full text-xs font-mono-num font-bold inline-flex items-center gap-1.5">
+                    <Coffee className="w-3.5 h-3.5 opacity-80" aria-hidden="true" /> +{Math.max(1, Math.floor(elapsedSec / 300))}m
                   </span>
                 )}
                 {onChangeWagerCoins && (
@@ -878,32 +914,32 @@ export function FocusView({
                       if (next <= userCoins || next === 0) onChangeWagerCoins(next);
                       else onChangeWagerCoins(0);
                     }}
-                    title="High-Stakes Focus Wager: earn 2x Coins + 15 Shards at >=90% Purity"
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer border transition disabled:opacity-50 ${
+                    title="High-Stakes Focus Wager: earn 2x Coins + 15 Shards on completion"
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer border transition disabled:opacity-50 ${
                       wagerCoins > 0 ? 'sp-btn-primary' : 'sp-badge hover:opacity-90'
                     }`}
                   >
-                    <Coins className="w-3 h-3" />
+                    <Coins className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>{wagerCoins > 0 ? `Wager ${wagerCoins}` : 'Wager'}</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={onTogglePip}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer border transition ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer border transition ${
                     pipActive ? 'sp-tab-active' : 'sp-badge hover:opacity-90'
                   }`}
                 >
-                  <PictureInPicture2 className="w-3 h-3" />
+                  <PictureInPicture2 className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{pipActive ? 'Floating' : 'Float'}</span>
                 </button>
                 {wakeLocked ? (
-                  <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-full sp-badge font-medium">
-                    <Sun className="w-3 h-3" /> Awake
+                  <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full sp-badge text-xs font-medium">
+                    <Sun className="w-3.5 h-3.5" aria-hidden="true" /> Awake
                   </span>
                 ) : (
-                  <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-full sp-badge text-slate-400">
-                    <Sparkles className="w-3 h-3" /> {stage.label}
+                  <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full sp-badge text-xs text-[var(--sp-fg-muted)]">
+                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" /> {stage.label}
                   </span>
                 )}
               </div>
@@ -925,20 +961,20 @@ export function FocusView({
                     • {shadowSlave.rank} {shadowSlave.coreClass.name}
                   </span>
                 </span>
-                <span className="px-2 py-0.5 rounded-full spell-shimmer border border-amber-400/35 font-mono-num font-bold text-amber-200">
+                <span className="px-2 py-0.5 rounded-full spell-shimmer border border-[var(--studio-border)] font-mono-num font-bold text-[var(--studio-accent)]">
                   [{shadowSlave.trueName}]
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-2 items-center">
                 <div>
-                  <div className="flex justify-between text-[9px] text-slate-400 mb-0.5">
+                  <div className="flex justify-between text-[11px] text-[var(--sp-fg-muted)] mb-0.5">
                     <span>Core Fragments</span>
-                    <span className="font-mono-num text-white font-bold">
+                    <span className="font-mono-num text-[var(--sp-fg)] font-bold">
                       {shadowSlave.soulFragments}/1,000
                     </span>
                   </div>
-                  <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                  <div className="w-full h-1.5 rounded-full bg-[var(--studio-border)] overflow-hidden">
                     <div
                       className="h-full rounded-full transition-all"
                       style={{
@@ -949,15 +985,15 @@ export function FocusView({
                   </div>
                 </div>
                 <div>
-                  <div className="flex justify-between text-[9px] text-slate-400 mb-0.5">
+                  <div className="flex justify-between text-[11px] text-[var(--sp-fg-muted)] mb-0.5">
                     <span>Soul Essence</span>
-                    <span className="font-mono-num text-sky-300 font-bold">
+                    <span className="font-mono-num text-sky-500 font-bold">
                       ⚡ {shadowSlave.soulEssence}/{shadowSlave.maxSoulEssence}
                     </span>
                   </div>
-                  <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                  <div className="w-full h-1.5 rounded-full bg-[var(--studio-border)] overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-sky-400 transition-all"
+                      className="h-full rounded-full bg-sky-500 transition-all"
                       style={{
                         width: `${Math.min(100, (shadowSlave.soulEssence / Math.max(1, shadowSlave.maxSoulEssence)) * 100)}%`,
                       }}
@@ -971,14 +1007,14 @@ export function FocusView({
                   <span
                     key={attr.id}
                     title={`${attr.desc} (×${attr.studyFragmentMult} Study Frags)`}
-                    className="px-1.5 py-0.5 rounded bg-white/5 border border-white/15 text-slate-200 font-bold"
+                    className="px-2 py-0.5 rounded bg-[var(--studio-raised)] border border-[var(--studio-border)] text-[var(--sp-fg-soft)] font-bold"
                   >
                     [{attr.name}]
                   </span>
                 ))}
                 <span
                   title={`${shadowSlave.flaw.desc} — ${shadowSlave.flaw.studyRule}`}
-                  className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/40 text-rose-200 font-bold"
+                  className="px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/40 text-rose-500 font-bold"
                 >
                   Flaw: [{shadowSlave.flaw.name}]
                 </span>
@@ -1019,18 +1055,31 @@ export function FocusView({
               aria-label="Soundscape volume"
               className="w-20 sm:w-24 h-1.5 accent-current cursor-pointer"
             />
-            <span className="font-mono-num text-[10px] text-slate-400 w-7 text-right">
+            <span className="font-mono-num text-xs text-[var(--sp-fg-muted)] w-9 text-right">
               {Math.round(soundVolume * 100)}%
             </span>
+            <button
+              type="button"
+              onClick={toggleSfxMuted}
+              aria-pressed={!sfxMuted}
+              title={sfxMuted ? 'Unmute completion chime' : 'Mute completion chime (click to mute)'}
+              aria-label={sfxMuted ? 'Unmute completion chime' : 'Mute completion chime'}
+              className={`px-2.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 cursor-pointer border ${
+                sfxMuted ? 'sp-inset text-[var(--sp-fg-muted)]' : 'sp-badge text-[var(--sp-fg)]'
+              }`}
+            >
+              {sfxMuted ? <BellOff className="w-3.5 h-3.5" aria-hidden="true" /> : <Bell className="w-3.5 h-3.5" aria-hidden="true" />}
+              <span className="hidden sm:inline">{sfxMuted ? 'Muted' : 'Chime'}</span>
+            </button>
             {onChangeTrackMix && (
               <button
                 type="button"
                 onClick={() => setShowMixer((v) => !v)}
-                className={`px-2.5 py-1 rounded-full text-[10px] font-bold flex items-center gap-1 cursor-pointer border ${
+                className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 cursor-pointer border ${
                   showMixer || soundPreset === 'mix' ? 'sp-tab-active' : 'sp-badge'
                 }`}
               >
-                <Sliders className="w-3 h-3" />
+                <Sliders className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Mixer</span>
               </button>
             )}
@@ -1048,45 +1097,45 @@ export function FocusView({
                 type="button"
                 onClick={() => onChangeSound(s.key)}
                 aria-pressed={active}
-                className={`py-2 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 transition cursor-pointer border min-w-0 ${
-                  active ? 'sp-tab-active font-bold' : 'sp-inset text-slate-400 hover:text-slate-200'
+                className={`py-2 px-2 rounded-xl flex flex-col items-center justify-center gap-1 transition cursor-pointer border min-w-0 ${
+                  active ? 'sp-tab-active font-bold' : 'sp-inset text-[var(--sp-fg-soft)] hover:text-[var(--sp-fg)]'
                 }`}
               >
-                <SIcon className="w-3.5 h-3.5 shrink-0" />
-                <div className="text-[9.5px] font-semibold truncate max-w-full">{s.label}</div>
+                <SIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <div className="text-xs font-semibold truncate max-w-full">{s.label}</div>
               </motion.button>
             );
           })}
         </div>
 
         {showMixer && onChangeTrackMix && trackMix && (
-          <div className="pt-2 border-t border-white/10 space-y-2">
+          <div className="pt-3 border-t border-[var(--studio-border)] space-y-3">
             {onApplyMixPreset && (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {SAVED_MIX_PRESETS.map((p) => (
                   <button
                     key={p.key}
                     type="button"
                     onClick={() => onApplyMixPreset(p.key)}
-                    className="px-2.5 py-1 rounded-full sp-badge text-[10px] font-bold cursor-pointer hover:opacity-90"
+                    className="px-3 py-1.5 rounded-full sp-badge text-xs font-bold cursor-pointer hover:opacity-90"
                   >
                     {p.icon} {p.label}
                   </button>
                 ))}
               </div>
             )}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               {SOUNDS.filter((s) => s.key !== 'off').map((s) => {
                 const tk = s.key as TrackKey;
                 const val = trackMix[tk] || 0;
                 const SIcon = s.Icon;
                 return (
-                  <div key={tk} className="p-2 rounded-xl sp-inset space-y-1">
-                    <div className="flex items-center justify-between text-[10px]">
-                      <span className="font-semibold text-slate-200 truncate inline-flex items-center gap-1">
-                        <SIcon className="w-3 h-3" /> {s.label}
+                  <div key={tk} className="p-2.5 rounded-xl sp-inset space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-[var(--sp-fg)] truncate inline-flex items-center gap-1.5">
+                        <SIcon className="w-3.5 h-3.5" aria-hidden="true" /> {s.label}
                       </span>
-                      <span className="font-mono-num text-slate-400">{Math.round(val * 100)}%</span>
+                      <span className="font-mono-num text-[var(--sp-fg-muted)]">{Math.round(val * 100)}%</span>
                     </div>
                     <input
                       type="range"
@@ -1096,7 +1145,7 @@ export function FocusView({
                       value={val}
                       aria-label={`Mix ${s.label}`}
                       onChange={(e) => onChangeTrackMix({ [tk]: Number(e.target.value) })}
-                      className="w-full h-1 accent-current cursor-pointer"
+                      className="w-full h-1.5 accent-current cursor-pointer"
                     />
                   </div>
                 );
@@ -1115,18 +1164,18 @@ export function FocusView({
         </button>
       </div>
 
-        <div className="glass-card rounded-3xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-              <ListTodo className="w-3.5 h-3.5 opacity-80" />
+        <section className="studio-panel p-5 space-y-4" aria-labelledby="task-queue-heading">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="task-queue-heading" className="text-xs font-extrabold uppercase tracking-wider text-[var(--sp-fg-soft)] flex items-center gap-2">
+              <ListTodo className="w-4 h-4 opacity-80" aria-hidden="true" />
               Study Task Queue · {pendingTaskCount} open
-            </span>
+            </h2>
             <button
               type="button"
               onClick={() => setAddingTask((v) => !v)}
-              className="px-2.5 py-1 rounded-full sp-badge text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+              className="px-3 py-1.5 min-h-[36px] rounded-full sp-badge text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
-              {addingTask ? <X className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+              {addingTask ? <X className="w-3.5 h-3.5" aria-hidden="true" /> : <Plus className="w-3.5 h-3.5" aria-hidden="true" />}
               <span>{addingTask ? 'Close' : 'Add Task'}</span>
             </button>
           </div>
@@ -1140,20 +1189,22 @@ export function FocusView({
                 onSubmit={submitTask}
                 className="space-y-2 pb-1 overflow-hidden"
               >
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                   <input
                     type="text"
                     required
                     maxLength={90}
+                    aria-label="New study task"
                     placeholder="New task (e.g. Ch. 5 Practice Set)"
                     value={newTaskTitle}
                     onChange={(e) => setNewTaskTitle(e.target.value)}
-                    className="flex-1 px-3 py-2 rounded-xl sp-input text-xs"
+                    className="flex-1 min-w-[180px] px-3 py-2.5 rounded-xl sp-input text-sm"
                   />
                   <select
+                    aria-label="Estimated pomodoros"
                     value={newTaskPomos}
                     onChange={(e) => setNewTaskPomos(Number(e.target.value))}
-                    className="px-2 py-2 rounded-xl sp-input text-xs font-mono-num"
+                    className="px-2.5 py-2.5 rounded-xl sp-input text-xs font-mono-num"
                   >
                     {[1, 2, 3, 4, 5].map((n) => (
                       <option key={n} value={n}>
@@ -1164,7 +1215,7 @@ export function FocusView({
                   <button
                     type="submit"
                     disabled={savingTask}
-                    className="px-3 py-2 rounded-xl sp-btn-primary text-xs font-extrabold cursor-pointer"
+                    className="px-4 py-2.5 rounded-xl sp-btn-primary text-xs font-extrabold cursor-pointer"
                   >
                     {savingTask ? '...' : 'Add'}
                   </button>
@@ -1173,40 +1224,40 @@ export function FocusView({
             )}
           </AnimatePresence>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {tasks.slice(0, 6).map((task) => {
               const pinned = activeTaskId === task.id;
               return (
                 <div
                   key={task.id}
-                  className={`flex items-center justify-between gap-2 p-2.5 rounded-2xl border transition ${
-                    pinned ? 'sp-tab-active' : 'sp-inset border-white/8'
+                  className={`flex items-center justify-between gap-2.5 p-3 rounded-2xl border transition ${
+                    pinned ? 'sp-tab-active' : 'sp-inset border-[var(--studio-border)]'
                   }`}
                 >
                   <button
                     type="button"
                     onClick={() => onToggleTaskDone(task)}
                     aria-label={task.done ? 'Mark incomplete' : 'Mark complete'}
-                    className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 cursor-pointer transition ${
-                      task.done ? 'sp-btn-primary' : 'border-white/25 hover:border-white/50'
+                    className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition ${
+                      task.done ? 'sp-btn-primary' : 'border-[var(--studio-border)] hover:border-[var(--studio-accent)]'
                     }`}
                   >
-                    {task.done && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                    {task.done && <Check className="w-4 h-4 stroke-[3]" aria-hidden="true" />}
                   </button>
 
                   <button
                     type="button"
                     onClick={() => onSelectTask(pinned ? null : task)}
-                    className="flex-1 text-left min-w-0 cursor-pointer"
+                    className="flex-1 text-left min-w-0 cursor-pointer py-1"
                   >
                     <div
-                      className={`text-xs font-semibold truncate ${
-                        task.done ? 'line-through text-slate-500' : 'text-white'
+                      className={`text-sm font-semibold truncate ${
+                        task.done ? 'line-through text-[var(--sp-fg-muted)]' : 'text-[var(--sp-fg)]'
                       }`}
                     >
                       {task.title}
                     </div>
-                    <div className="text-[10px] text-slate-400 font-mono-num truncate">
+                    <div className="text-xs text-[var(--sp-fg-muted)] font-mono-num truncate">
                       {task.subjectName} • {task.completedPomos}/{task.targetPomos} 🍅
                       {pinned ? ' • Pinned' : ''}
                     </div>
@@ -1216,15 +1267,15 @@ export function FocusView({
                     type="button"
                     onClick={() => onDeleteTask(task.id)}
                     aria-label="Delete task"
-                    className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer shrink-0"
+                    className="w-9 h-9 flex items-center justify-center rounded-xl text-[var(--sp-fg-muted)] hover:text-rose-400 cursor-pointer shrink-0"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
                   </button>
                 </div>
               );
             })}
           </div>
-        </div>
+        </section>
 
       <AnimatePresence>
         {manageSubjects && onDeleteSubject && (

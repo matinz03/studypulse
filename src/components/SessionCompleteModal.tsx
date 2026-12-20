@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
-import { Sparkles, Share2, ShieldCheck, Flame, X, Download, Coffee } from 'lucide-react';
+import { Sparkles, Share2, Flame, X, Download, Coffee } from 'lucide-react';
 import { Subject, TimerMode, User } from '../types';
 import { ThemeId, getThemeMeta } from '../themes';
 import { formatClock } from './FocusView';
@@ -13,8 +13,6 @@ interface SessionCompleteModalProps {
   subject: Subject;
   mode: TimerMode;
   durationSec: number;
-  purityPct: number;
-  strictMode?: boolean;
   initialNote?: string;
   initialSubcategory: string;
   subcategoryOptions: string[];
@@ -28,8 +26,6 @@ export function SessionCompleteModal({
   subject,
   mode,
   durationSec,
-  purityPct,
-  strictMode = false,
   initialNote,
   initialSubcategory,
   subcategoryOptions,
@@ -43,11 +39,18 @@ export function SessionCompleteModal({
 
   const meta = getThemeMeta(themeId);
   const mins = Math.max(1, Math.round(durationSec / 60));
-  const purityBonus = purityPct >= 95 ? 35 : purityPct >= 80 ? 15 : 0;
-  const baseXp = Math.max(20, mins * 12 + purityBonus);
-  const estXp = strictMode && purityPct >= 95 ? Math.round(baseXp * 1.25) : baseXp;
-  const estEnergy = Math.max(2, Math.min(20, Math.round(mins / 5) + (strictMode && purityPct >= 95 ? 2 : 0)));
-  const estShards = Math.max(6, Math.round(mins * 0.9 + (purityPct >= 95 ? 5 : 0)));
+  const baseXp = Math.max(20, mins * 12 + 35);
+  const estXp = baseXp;
+  const estEnergy = Math.max(2, Math.min(20, Math.round(mins / 5)));
+  const estShards = Math.max(6, Math.round(mins * 0.9 + 5));
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !saving) onDiscard();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [saving, onDiscard]);
 
   useEffect(() => {
     try {
@@ -121,11 +124,7 @@ export function SessionCompleteModal({
 
     ctx.fillStyle = isLight ? '#18181b' : '#e4e4e7';
     ctx.font = 'bold 32px monospace';
-    ctx.fillText(`${purityPct}% Purity`, 410, 272);
-
-    ctx.fillStyle = isLight ? '#3f3f46' : '#a1a1aa';
-    ctx.font = 'bold 32px monospace';
-    ctx.fillText(`+${estXp} XP`, 410, 316);
+    ctx.fillText(`+${estXp} XP`, 410, 290);
 
     if (note.trim()) {
       ctx.fillStyle = isLight ? '#27272a' : '#d4d4d8';
@@ -178,34 +177,26 @@ export function SessionCompleteModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <div className="text-[10px] text-slate-400">Time</div>
-              <div className="font-mono-num text-lg font-extrabold text-white">{formatClock(durationSec)}</div>
+              <div className="text-xs text-[var(--sp-fg-muted)]">Time</div>
+              <div className="font-mono-num text-xl font-extrabold text-[var(--sp-fg)]">{formatClock(durationSec)}</div>
             </div>
             <div>
-              <div className="text-[10px] text-slate-400 flex items-center gap-1">
-                <ShieldCheck className="w-3 h-3" /> Purity
-              </div>
-              <div className="font-mono-num text-lg font-extrabold text-white">{purityPct}%</div>
-            </div>
-            <div>
-              <div className="text-[10px] text-slate-400">Reward</div>
-              <div className="font-mono-num text-lg font-extrabold text-white">+{estXp} XP</div>
+              <div className="text-xs text-[var(--sp-fg-muted)]">Reward</div>
+              <div className="font-mono-num text-xl font-extrabold text-[var(--sp-fg)]">+{estXp} XP</div>
             </div>
           </div>
 
-          <div className="mt-2.5 px-2.5 py-1.5 rounded-xl sp-badge text-[10px] font-bold flex items-center justify-between gap-2 border border-amber-400/30">
-            <span className="text-amber-200">🌑 Nightmare Spell Appraisal</span>
-            <span className="font-mono-num">
-              +{Math.max(1, Math.round(durationSec / 130))} Soul Frags • +{estEnergy} ⚡ • +{estShards} ✦ • {durationSec >= 1200 ? '🗝️ Memory Weave' : '🎲 Fate Roll'}
+          <div className="mt-3 px-3 py-2 rounded-xl sp-badge text-xs font-bold flex flex-wrap items-center justify-between gap-2 border border-[var(--studio-border)]">
+            <span className="text-[var(--studio-accent)]">Nightmare Spell Appraisal</span>
+            <span className="font-mono-num text-[var(--sp-fg-soft)]">
+              +{Math.max(1, Math.round(durationSec / 130))} Soul Frags • +{estEnergy} ⚡ • +{estShards} ✦ • {durationSec >= 1200 ? 'Memory Weave' : 'Fate Roll'}
             </span>
           </div>
 
-          <div className="mt-2.5 pt-2.5 border-t border-white/10 flex items-center justify-between gap-2">
-            <span className="text-[10px] text-slate-400">
-              {strictMode && purityPct >= 95 ? '🔒 Strict Lock 1.25x XP active' : 'Shareable card ready'}
-            </span>
+          <div className="mt-3 pt-3 border-t border-[var(--studio-border)] flex items-center justify-between gap-2">
+            <span className="text-xs text-[var(--sp-fg-muted)]">Shareable card ready</span>
             <button
               type="button"
               onClick={handleDownloadCard}

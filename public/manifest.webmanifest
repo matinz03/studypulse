@@ -1,10 +1,10 @@
 {
-  "name": "StudyPulse — Social Focus & Study Arena",
+  "name": "StudyPulse — Focus Studio & Study Space",
   "short_name": "StudyPulse",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#080B12",
-  "theme_color": "#080B12",
+  "background_color": "#101411",
+  "theme_color": "#101411",
   "icons": [
     {
       "src": "/icon.svg",

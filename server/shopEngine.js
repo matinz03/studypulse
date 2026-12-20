@@ -601,7 +601,8 @@ export function rerollDailyShop(db, user, userStats) {
     throw new Error(`Need ${cost} Focus Coins to reroll Daily Stock`);
   }
   if (cost > 0) {
-    db.prepare('UPDATE users SET coins = coins - ? WHERE id = ?').run(cost, user.id);
+    const spend = db.prepare('UPDATE users SET coins = coins - ? WHERE id = ? AND coins >= ?').run(cost, user.id, cost);
+    if (!spend.changes) throw new Error(`Need ${cost} Focus Coins to reroll Daily Stock`);
   }
   db.prepare('UPDATE game_profiles SET daily_shop_date = ?, daily_shop_rerolls = daily_shop_rerolls + 1, updated_at = ? WHERE user_id = ?').run(
     periodInfo.dailyKey,
@@ -659,7 +660,30 @@ export function purchaseShopItem(db, user, userStats, itemKey) {
     let action = 'equipped';
     if (!alreadyUnlocked) {
       if (user.coins < item.price) throw new Error(`Need ${item.price} Focus Coins`);
-      db.prepare('UPDATE users SET coins = coins - ? WHERE id = ?').run(item.price, user.id);
+      const spendAndRecord = db.transaction(() => {
+    if (item.maxPerPeriod != null) {
+      const rec = db
+        .prepare('SELECT count FROM shop_purchases WHERE user_id = ? AND item_key = ? AND period_key = ?')
+        .get(user.id, item.key, periodKey);
+      if ((rec?.count || 0) >= item.maxPerPeriod) {
+        throw new Error(`Sold out for this ${item.tier} reset!`);
+      }
+    }
+    const spend = db
+      .prepare('UPDATE users SET coins = coins - ? WHERE id = ? AND coins >= ?')
+      .run(item.price, user.id, item.price);
+    if (!spend.changes) {
+      throw new Error(`Need ${item.price} Focus Coins`);
+    }
+    db.prepare(`
+      INSERT INTO shop_purchases (user_id, item_key, period_key, count, updated_at)
+      VALUES (?, ?, ?, 1, ?)
+      ON CONFLICT(user_id, item_key, period_key) DO UPDATE SET
+        count = count + 1,
+        updated_at = excluded.updated_at
+    `).run(user.id, item.key, periodKey, Date.now());
+  });
+  spendAndRecord();
       db.prepare('INSERT INTO user_unlocks (user_id, item_key, created_at) VALUES (?, ?, ?)').run(
         user.id,
         item.key,
@@ -710,7 +734,30 @@ export function purchaseShopItem(db, user, userStats, itemKey) {
   const rawItems = db.prepare('SELECT * FROM game_items WHERE user_id = ? AND equipped = 1').all(user.id);
   const heroStats = computeHeroStats(profile, rawItems, computeStudyBonuses(user, userStats));
 
-  db.prepare('UPDATE users SET coins = coins - ? WHERE id = ?').run(item.price, user.id);
+  const spendAndRecord = db.transaction(() => {
+    if (item.maxPerPeriod != null) {
+      const rec = db
+        .prepare('SELECT count FROM shop_purchases WHERE user_id = ? AND item_key = ? AND period_key = ?')
+        .get(user.id, item.key, periodKey);
+      if ((rec?.count || 0) >= item.maxPerPeriod) {
+        throw new Error(`Sold out for this ${item.tier} reset!`);
+      }
+    }
+    const spend = db
+      .prepare('UPDATE users SET coins = coins - ? WHERE id = ? AND coins >= ?')
+      .run(item.price, user.id, item.price);
+    if (!spend.changes) {
+      throw new Error(`Need ${item.price} Focus Coins`);
+    }
+    db.prepare(`
+      INSERT INTO shop_purchases (user_id, item_key, period_key, count, updated_at)
+      VALUES (?, ?, ?, 1, ?)
+      ON CONFLICT(user_id, item_key, period_key) DO UPDATE SET
+        count = count + 1,
+        updated_at = excluded.updated_at
+    `).run(user.id, item.key, periodKey, Date.now());
+  });
+  spendAndRecord();
 
   let droppedItem = null;
   let message = `Purchased ${item.name}!`;
@@ -809,14 +856,6 @@ export function purchaseShopItem(db, user, userStats, itemKey) {
     default:
       break;
   }
-
-  db.prepare(`
-    INSERT INTO shop_purchases (user_id, item_key, period_key, count, updated_at)
-    VALUES (?, ?, ?, 1, ?)
-    ON CONFLICT(user_id, item_key, period_key) DO UPDATE SET
-      count = count + 1,
-      updated_at = excluded.updated_at
-  `).run(user.id, item.key, periodKey, now);
 
   const refreshedUser = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
   const refreshedProfile = db.prepare('SELECT * FROM game_profiles WHERE user_id = ?').get(user.id);

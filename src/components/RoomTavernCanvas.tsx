@@ -125,7 +125,7 @@ export function RoomTavernCanvas({ occupants, currentUserId, themeId }: RoomTave
   }, [occupants, currentUserId, themeId, tick]);
 
   return (
-    <div className="rounded-2xl overflow-hidden border border-white/10 sp-inset relative z-10 mb-3">
+    <div className="rounded-2xl overflow-hidden border border-[var(--studio-border)] sp-inset relative z-10 mb-3">
       <canvas
         ref={canvasRef}
         width={460}
