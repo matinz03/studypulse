@@ -555,13 +555,22 @@ export function ProfileView({
                     className="w-full accent-current"
                   />
                 </div>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="w-full py-2 rounded-xl sp-btn-primary text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Check className="w-4 h-4" /> Save Changes
-                </button>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditing(false)}
+                    className="px-4 py-2 rounded-xl sp-badge text-xs font-bold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="flex-1 py-2 rounded-xl sp-btn-primary text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Check className="w-4 h-4" /> Save Changes
+                  </button>
+                </div>
               </form>
             ) : (
               <div className="space-y-3">
@@ -693,6 +702,7 @@ export function ProfileView({
               {user.todayMins >= user.dailyGoalMins
                 ? 'Daily target reached!'
                 : `${user.dailyGoalMins - user.todayMins}m remaining today`}
+              {user.sessionsCount > 0 ? ` · Avg ${Math.max(1, Math.round(user.totalMins / user.sessionsCount))}m/session` : ''}
             </div>
             <div className="h-1.5 rounded-full bg-[var(--studio-border)] overflow-hidden">
               <motion.div

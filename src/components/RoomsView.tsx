@@ -477,6 +477,14 @@ export function RoomsView({
             Most active
           </button>
         )}
+        <span className="text-[11px] font-mono-num text-[var(--sp-fg-muted)] ml-auto">
+          {rooms.filter((r) => {
+            if (roomFilter === 'active' && r.activeCount === 0) return false;
+            if (roomFilter === 'private' && !r.isPrivate) return false;
+            const q = roomSearch.trim().toLowerCase();
+            return !q || r.name.toLowerCase().includes(q) || (r.topic || '').toLowerCase().includes(q);
+          }).length}/{rooms.length} rooms
+        </span>
       </div>
 
       {/* Scrollable / Draggable Room Cards Rail OR Full Wrap Grid */}
@@ -516,9 +524,19 @@ export function RoomsView({
           const q = roomSearch.trim().toLowerCase();
           return !q || r.name.toLowerCase().includes(q) || (r.topic || '').toLowerCase().includes(q);
         }).length === 0 && (
-          <p className="text-xs text-[var(--sp-fg-muted)] py-3 text-center w-full">
-            No rooms match this filter.
-          </p>
+          <div className="text-xs text-[var(--sp-fg-muted)] py-3 text-center w-full space-y-2">
+            <p>No rooms match this filter.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setRoomSearch('');
+                setRoomFilter('all');
+              }}
+              className="px-3 py-1.5 rounded-xl sp-badge text-xs font-bold cursor-pointer"
+            >
+              Reset filters
+            </button>
+          </div>
         )}
         {rooms
           .filter((r) => {
@@ -860,8 +878,8 @@ export function RoomsView({
                 <BellOff className="w-3.5 h-3.5" />
                 <span>Silent Sanctuary Active</span>
               </div>
-              <p className="text-[11px] text-slate-400">
-                Chat &amp; emoji cheers are paused during the 25m focus phase and reopen automatically on the 5m break.
+              <p className="text-[11px] text-[var(--sp-fg-muted)]">
+                Chat &amp; emoji cheers reopen in <span className="font-mono-num font-bold text-[var(--sp-fg)]">{formatClock(syncRemaining)}</span> on the 5m break.
               </p>
             </div>
           ) : (

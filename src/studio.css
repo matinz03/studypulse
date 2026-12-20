@@ -1836,6 +1836,16 @@ html {
   .vault-memo {
     color: #111827 !important;
   }
+
+  .vault-md-table th,
+  .vault-md-table td {
+    border-color: #d1d5db !important;
+    color: #111827 !important;
+  }
+}
+
+.studio-shell {
+  scrollbar-color: var(--studio-border) transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {

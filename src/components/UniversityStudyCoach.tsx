@@ -278,7 +278,14 @@ export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture
       )}
       {history.map((item, index) => <div key={index} className="vault-message" data-role={item.role}>
         <div className="vault-msg-head">
-          <strong>{item.role === 'user' ? 'You' : 'University assistant'}</strong>
+          <strong>
+            {item.role === 'user' ? 'You' : 'University assistant'}
+            {item.role === 'assistant' && (
+              <span className="vault-muted" style={{ fontWeight: 500, fontSize: '.75rem', marginLeft: 8 }}>
+                {item.content.trim() ? item.content.trim().split(/\s+/).length : 0}w
+              </span>
+            )}
+          </strong>
           {item.role === 'assistant' && (
             <button type="button" aria-label="Copy assistant response" onClick={async () => {
               try {
@@ -296,6 +303,13 @@ export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture
         {!!item.sources?.length && <ul className="vault-md-sources">{item.sources.map(source => <li key={source.id}>
           <a href={university + source.url} target="_blank" rel="noopener noreferrer">[{source.id}] {source.title}</a></li>)}</ul>}
       </div>)}
+      {history.length > 0 && history.at(-1)?.role === 'assistant' && !busy && !partial && (
+        <div className="vault-actions" role="group" aria-label="Follow-up prompts">
+          {['Give a concrete example', 'Explain it even simpler', 'Quiz me with 2 questions on this'].map((chip) => (
+            <button key={chip} type="button" onClick={() => setPrompt(chip)}>{chip}</button>
+          ))}
+        </div>
+      )}
       {partial ? <div className="vault-message"><strong>University assistant</strong><MarkdownContent text={partial} baseUrl={university} /></div> : busy && <p role="status">Thinking…</p>}
       <form className="vault-stack" onSubmit={send}>
         <label>Question<textarea value={prompt} maxLength={4000} rows={3} onChange={event => setPrompt(event.target.value)} onKeyDown={event => {

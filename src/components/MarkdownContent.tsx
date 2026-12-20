@@ -28,6 +28,61 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
   );
 }
 
+function MarkdownTable({
+  headers,
+  rows,
+  baseUrl,
+  keyPrefix,
+}: {
+  headers: string[];
+  rows: string[][];
+  baseUrl?: string;
+  keyPrefix: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  async function copyCsv() {
+    const csvCell = (val: string) => {
+      const safe = /^[=+\-@\t\r]/.test(val) ? `'${val}` : val;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const csv = [headers, ...rows].map((row) => headers.map((_, col) => csvCell(row[col] ?? '')).join(',')).join('\n');
+    try {
+      await navigator.clipboard.writeText(csv);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch { /* ignore */ }
+  }
+  return (
+    <div className="vault-md-table-wrap">
+      <div className="vault-md-code-head">
+        <span className="vault-md-code-lang">table ({rows.length} rows)</span>
+        <button type="button" className="vault-md-code-copy" onClick={() => void copyCsv()} aria-label="Copy table as CSV">
+          {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+          <span>{copied ? 'Copied' : 'CSV'}</span>
+        </button>
+      </div>
+      <table className="vault-md-table">
+        <thead>
+          <tr>
+            {headers.map((header, col) => (
+              <th key={col}>{renderInline(header, `th-${keyPrefix}-${col}`, baseUrl)}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, r) => (
+            <tr key={r}>
+              {headers.map((_, col) => (
+                <td key={col}>{renderInline(row[col] ?? '', `td-${keyPrefix}-${r}-${col}`, baseUrl)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function resolveHref(url: string, baseUrl?: string): string | null {
   const trimmed = url.trim();
   if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.includes('\\')) {
@@ -186,26 +241,7 @@ export function MarkdownContent({ text, baseUrl }: { text: string; baseUrl?: str
         i++;
       }
       blocks.push(
-        <div key={`tbl-${i}`} className="vault-md-table-wrap">
-          <table className="vault-md-table">
-            <thead>
-              <tr>
-                {headers.map((header, col) => (
-                  <th key={col}>{renderInline(header, `th-${i}-${col}`, baseUrl)}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, r) => (
-                <tr key={r}>
-                  {headers.map((_, col) => (
-                    <td key={col}>{renderInline(row[col] ?? '', `td-${i}-${r}-${col}`, baseUrl)}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <MarkdownTable key={`tbl-${i}`} keyPrefix={String(i)} headers={headers} rows={rows} baseUrl={baseUrl} />
       );
       continue;
     }

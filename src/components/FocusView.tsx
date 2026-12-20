@@ -303,6 +303,11 @@ export function FocusView({
   const [taskSearch, setTaskSearch] = useState('');
   const [savedSoundBeforeMute, setSavedSoundBeforeMute] = useState<SoundPreset | null>(null);
   const doneTaskCount = tasks.filter((t) => t.done).length;
+  const remainingPomosTotal = tasks
+    .filter((t) => !t.done)
+    .reduce((sum, t) => sum + Math.max(0, t.targetPomos - t.completedPomos), 0);
+  const progressPct =
+    mode !== 'stopwatch' && targetSec > 0 ? Math.min(100, Math.round((elapsedSec / targetSec) * 100)) : null;
   const filteredTasks = tasks.filter((t) => {
     if (taskFilter === 'open' && t.done) return false;
     if (taskFilter === 'done' && !t.done) return false;
@@ -649,7 +654,25 @@ export function FocusView({
           <div className="p-3.5 rounded-2xl sp-inset space-y-2.5">
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold text-[var(--sp-fg-soft)]">Custom Timer Length</span>
-              <span className="font-mono-num font-extrabold text-[var(--sp-fg)]">{customMins} mins</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label="Decrease custom timer by 5 minutes"
+                  onClick={() => onChangeCustomMins(Math.max(5, customMins - 5))}
+                  className="w-7 h-7 rounded-lg sp-badge font-mono-num text-xs font-bold cursor-pointer"
+                >
+                  −
+                </button>
+                <span className="font-mono-num font-extrabold text-[var(--sp-fg)] min-w-[58px] text-center">{customMins} mins</span>
+                <button
+                  type="button"
+                  aria-label="Increase custom timer by 5 minutes"
+                  onClick={() => onChangeCustomMins(Math.min(180, customMins + 5))}
+                  className="w-7 h-7 rounded-lg sp-badge font-mono-num text-xs font-bold cursor-pointer"
+                >
+                  +
+                </button>
+              </div>
             </div>
             <input
               type="range"
@@ -811,7 +834,11 @@ export function FocusView({
                         {formatClock(displayedSeconds)}
                       </div>
                       <span className="focus-dial-state">
-                        {isRunning ? (etaLabel || 'In progress') : elapsedSec > 0 ? 'Paused' : 'Ready to start'}
+                        {isRunning
+                          ? [etaLabel || 'In progress', progressPct !== null ? `${progressPct}%` : ''].filter(Boolean).join(' · ')
+                          : elapsedSec > 0
+                            ? `Paused${progressPct !== null ? ` · ${progressPct}%` : ''}`
+                            : 'Ready to start'}
                       </span>
                     </div>
                   </div>
@@ -868,17 +895,29 @@ export function FocusView({
           <div className="focus-details">
             <h3>Session details</h3>
             <label className="focus-field-label" htmlFor="focus-intention">Intention</label>
-            <input
-              type="text"
-              maxLength={100}
-              id="focus-intention"
-              name="focus-intention"
-              autoComplete="off"
-              placeholder="What are you focusing on?"
-              value={focusTask}
-              onChange={(e) => onChangeFocusTask(e.target.value)}
-              className="focus-intention sp-input"
-            />
+            <div className="relative">
+              <input
+                type="text"
+                maxLength={100}
+                id="focus-intention"
+                name="focus-intention"
+                autoComplete="off"
+                placeholder="What are you focusing on?"
+                value={focusTask}
+                onChange={(e) => onChangeFocusTask(e.target.value)}
+                className="focus-intention sp-input pr-9"
+              />
+              {focusTask && (
+                <button
+                  type="button"
+                  onClick={() => onChangeFocusTask('')}
+                  aria-label="Clear focus intention"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md sp-badge grid place-items-center cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
             {!focusTask.trim() && (
               <div className="flex flex-wrap gap-1.5 pt-1" role="group" aria-label="Intention templates">
                 {INTENTION_TEMPLATES.map((tpl) => (
@@ -1161,6 +1200,11 @@ export function FocusView({
           <div className="flex items-center gap-2">
             <h2><Volume2 size={16} aria-hidden="true" /> Soundscape</h2>
             {soundPreset !== 'off' && (
+              <span className="sp-badge px-2 py-0.5 rounded-full text-[11px] font-bold">
+                {SOUNDS.find((s) => s.key === soundPreset)?.label || 'Mix'}
+              </span>
+            )}
+            {soundPreset !== 'off' && (
               <div className="flex items-end gap-0.5 h-3">
                 {[0, 1, 2, 3].map((bar) => (
                   <motion.span
@@ -1326,9 +1370,14 @@ export function FocusView({
 
         <section className="studio-panel p-5 space-y-4" aria-labelledby="task-queue-heading">
           <div className="flex items-center justify-between gap-2">
-            <h2 id="task-queue-heading" className="text-xs font-extrabold uppercase tracking-wider text-[var(--sp-fg-soft)] flex items-center gap-2">
+            <h2 id="task-queue-heading" className="text-xs font-extrabold uppercase tracking-wider text-[var(--sp-fg-soft)] flex items-center gap-2 flex-wrap">
               <ListTodo className="w-4 h-4 opacity-80" aria-hidden="true" />
-              Study Task Queue · {pendingTaskCount} open
+              <span>Study Task Queue · {pendingTaskCount} open</span>
+              {remainingPomosTotal > 0 && (
+                <span className="sp-badge px-2 py-0.5 rounded-full font-mono-num text-[11px] font-bold normal-case">
+                  {remainingPomosTotal} 🍅 left
+                </span>
+              )}
             </h2>
             <div className="flex items-center gap-1.5">
               {doneTaskCount > 0 && (

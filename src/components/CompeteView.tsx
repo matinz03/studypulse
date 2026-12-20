@@ -279,7 +279,18 @@ export function CompeteView({
       </section>
 
       {activeBoard.length === 0 && (
-        <p className="studio-panel p-4 text-sm text-slate-400">No ranked activity matches these filters.</p>
+        <div className="studio-panel p-4 flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--sp-fg-muted)]">
+          <span>No ranked activity matches these filters.</span>
+          {scope === 'friends' && (
+            <button
+              type="button"
+              onClick={() => setScope('all')}
+              className="px-3 py-1.5 rounded-xl sp-badge text-xs font-bold cursor-pointer"
+            >
+              Show everyone
+            </button>
+          )}
+        </div>
       )}
 
       {/* Monochrome Animated Top-3 Podium */}
@@ -532,8 +543,18 @@ export function CompeteView({
               placeholder="Find peers by name or @username..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2.5 rounded-xl sp-input text-xs"
+              className="w-full pl-9 pr-8 py-2.5 rounded-xl sp-input text-xs"
             />
+            {query && (
+              <button
+                type="button"
+                aria-label="Clear peer search"
+                onClick={() => setQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md sp-badge text-xs font-bold grid place-items-center cursor-pointer"
+              >
+                ×
+              </button>
+            )}
           </div>
           <select
             aria-label="Sort peers"

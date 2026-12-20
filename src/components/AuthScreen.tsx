@@ -204,6 +204,30 @@ export function AuthScreen({ onSuccess, themeId, onOpenThemeModal }: AuthScreenP
                   {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
                 </button>
               </div>
+              {mode === 'register' && password.length > 0 && (() => {
+                const score =
+                  (password.length >= 6 ? 1 : 0) +
+                  (password.length >= 10 ? 1 : 0) +
+                  (/[A-Z]/.test(password) && /[a-z]/.test(password) ? 1 : 0) +
+                  (/[\d\W]/.test(password) ? 1 : 0);
+                const meta = [
+                  { label: 'Weak', color: '#f43f5e', pct: 25 },
+                  { label: 'Fair', color: '#f59e0b', pct: 50 },
+                  { label: 'Good', color: '#0ea5e9', pct: 75 },
+                  { label: 'Strong', color: '#10b981', pct: 100 },
+                ][Math.max(0, Math.min(3, score - 1))];
+                return (
+                  <div className="mt-1.5 space-y-1">
+                    <div className="h-1.5 rounded-full bg-[var(--studio-border)] overflow-hidden">
+                      <div className="h-full rounded-full transition-all" style={{ width: `${meta.pct}%`, backgroundColor: meta.color }} />
+                    </div>
+                    <div className="flex justify-between text-[11px] text-[var(--sp-fg-muted)]">
+                      <span>Password strength</span>
+                      <span className="font-bold" style={{ color: meta.color }}>{meta.label}</span>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {error && (

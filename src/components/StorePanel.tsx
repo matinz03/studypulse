@@ -280,7 +280,19 @@ export function StorePanel({
 
       {/* Item Cards */}
       {items.length === 0 && (
-        <p className="text-xs text-[var(--sp-fg-muted)] text-center py-4">No items match this filter.</p>
+        <div className="text-xs text-[var(--sp-fg-muted)] text-center py-4 space-y-2">
+          <p>No items match this filter.</p>
+          <button
+            type="button"
+            onClick={() => {
+              setStoreQuery('');
+              setAffordableOnly(false);
+            }}
+            className="px-3 py-1.5 rounded-xl sp-badge text-xs font-bold cursor-pointer"
+          >
+            Reset filters
+          </button>
+        </div>
       )}
       <div className={compact ? 'grid grid-cols-1 sm:grid-cols-2 gap-2' : 'space-y-2'}>
         {items.map((item) => {

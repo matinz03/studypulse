@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, Keyboard, Moon, Palette, Pause, Play, RotateCcw, Search, Sun, Volume2, X } from 'lucide-react';
+import { ArrowRight, Keyboard, Moon, Palette, Pause, Play, Printer, RotateCcw, Search, Shuffle, Sun, Volume2, X } from 'lucide-react';
 import { ThemeId, UI_THEMES, getThemeMeta } from '../themes';
 import type { SoundPreset } from '../utils/soundEngine';
 
@@ -88,6 +88,27 @@ export function CommandPaletteModal({
         run: () => {
           onSelectTheme(currentMeta.pairId);
           onClose();
+        },
+      },
+      {
+        id: 'action-random-theme',
+        group: 'Actions',
+        label: 'Switch to Random Theme',
+        keywords: 'surprise shuffle color palette',
+        run: () => {
+          const pool = UI_THEMES.filter((t) => t.id !== themeId);
+          if (pool.length) onSelectTheme(pool[Math.floor(Math.random() * pool.length)].id);
+          onClose();
+        },
+      },
+      {
+        id: 'action-print',
+        group: 'Actions',
+        label: 'Print Current View',
+        keywords: 'pdf export paper memo quiz',
+        run: () => {
+          onClose();
+          window.setTimeout(() => window.print(), 100);
         },
       },
       {
@@ -245,13 +266,17 @@ export function CommandPaletteModal({
                       : Sun
                     : item.id === 'action-shortcuts'
                       ? Keyboard
-                      : item.id === 'action-reset'
-                        ? RotateCcw
-                        : item.group === 'Sounds'
-                          ? Volume2
-                          : item.group === 'Themes'
-                            ? Palette
-                            : ArrowRight;
+                      : item.id === 'action-random-theme'
+                        ? Shuffle
+                        : item.id === 'action-print'
+                          ? Printer
+                          : item.id === 'action-reset'
+                            ? RotateCcw
+                            : item.group === 'Sounds'
+                              ? Volume2
+                              : item.group === 'Themes'
+                                ? Palette
+                                : ArrowRight;
               return (
                 <button
                   key={item.id}

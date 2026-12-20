@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Check, ClipboardCheck, Copy, Download, Flag, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Check, ClipboardCheck, Copy, Download, Flag, Printer, Search, X } from 'lucide-react';
 import { MarkdownContent } from './MarkdownContent';
 
 export type VaultFetch = (url: string, init?: RequestInit, raw?: boolean) => Promise<any>;
@@ -278,6 +278,7 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
           <button type="button" aria-expanded={memoOpen} onClick={() => setMemoOpen(open => !open)}>{memoOpen ? 'Hide memo' : 'Read lecture memo'}</button>
           {memoOpen && <button type="button" onClick={cycleMemoScale} title="Cycle memo text size">Text: {memoScale === 'normal' ? 'A' : memoScale === 'large' ? 'A+' : 'A++'}</button>}
           {memoOpen && details.memo && <button type="button" onClick={() => void copyMemo()}>{copiedMemo ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />} {copiedMemo ? 'Copied' : 'Copy memo'}</button>}
+          {memoOpen && <button type="button" onClick={() => window.print()}><Printer size={14} aria-hidden="true" /> Print</button>}
         </div>
         {memoOpen && <div className="vault-memo" data-scale={memoScale}>
           <MarkdownContent text={details.memo || 'The lecture memo is available on University.'} baseUrl="https://university.matinz03.tech" />
@@ -330,14 +331,20 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
         {flaggedQuestions.length > 0 && <button type="button" aria-pressed={flaggedOnly}
           onClick={() => { setFlaggedOnly(value => !value); setMissedOnly(false); setPosition(0); }}>{flaggedOnly ? 'Show all' : 'Flagged (' + flaggedQuestions.length + ')'}</button>}
         {attempt.finishedAt && missed.length > 0 && <button type="button" onClick={exportMissedMarkdown}><Download size={15} /> Export missed (.md)</button>}
+        {attempt.finishedAt && <button type="button" onClick={() => window.print()}><Printer size={15} /> Print</button>}
         {attempt.finishedAt && <button type="button" onClick={onOpenCoach}>Plan a review with Coach</button>}
       </div>
       {question && <div className="vault-question">
         <div className="vault-msg-head">
           <p className="vault-muted">{safePos + 1} / {questions.length} · {question.moodleRef || (question.verified ? 'Verified' : 'Unverified')}</p>
-          <button type="button" aria-pressed={isFlagged} data-flagged={isFlagged} onClick={() => toggleFlag(question.id)} title="Flag for review (F)">
-            <Flag size={13} aria-hidden="true" /> {isFlagged ? 'Flagged' : 'Flag'}
-          </button>
+          <div className="flex items-center gap-2">
+            {attempt.mode === 'exam' && !attempt.finishedAt && selectedAnswer !== undefined && (
+              <button type="button" disabled={busy} onClick={() => void update('answer', question.id, null)}>Clear</button>
+            )}
+            <button type="button" aria-pressed={isFlagged} data-flagged={isFlagged} onClick={() => toggleFlag(question.id)} title="Flag for review (F)">
+              <Flag size={13} aria-hidden="true" /> {isFlagged ? 'Flagged' : 'Flag'}
+            </button>
+          </div>
         </div>
         <h4>{question.prompt}</h4>
         <div className="vault-stack">
@@ -352,7 +359,19 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
           })}
         </div>
         {question.explanation && <p className="vault-notice">{question.explanation}</p>}
+        {!attempt.finishedAt && (
+          <p className="vault-muted hidden sm:block" style={{ fontSize: '.76rem' }}>
+            Keys: ←/→ navigate · A–D or 1–4 answer · F flag
+          </p>
+        )}
       </div>}
+      {questions.length > 1 && (
+        <div className="flex flex-wrap gap-2 text-xs text-[var(--sp-fg-muted)]" aria-label="Question status counts">
+          <span>Answered: <strong>{answeredCount}</strong></span>
+          <span>Unanswered: <strong>{Math.max(0, attempt.total - answeredCount)}</strong></span>
+          {flaggedQuestions.length > 0 && <span>Flagged: <strong>{flaggedQuestions.length}</strong></span>}
+        </div>
+      )}
       {questions.length > 1 && <nav className="vault-q-jump" aria-label="Jump to question">
         {questions.map((q, idx) => (
           <button

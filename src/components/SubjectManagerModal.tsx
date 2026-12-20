@@ -55,6 +55,7 @@ export function SubjectManagerModal({
   const [mergeTargetId, setMergeTargetId] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [subjectQuery, setSubjectQuery] = useState('');
 
   const minsByName = new Map(subjectBreakdown.map((s) => [s.name.toLowerCase(), s.minutes]));
 
@@ -129,7 +130,7 @@ export function SubjectManagerModal({
       >
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-extrabold text-white">Manage Subjects</h2>
+            <h2 className="text-sm font-extrabold text-white">Manage Subjects ({subjects.length})</h2>
             <p className="text-[11px] text-slate-400">
               Rename, recolor, reorder, or merge duplicate topics safely
             </p>
@@ -144,8 +145,21 @@ export function SubjectManagerModal({
           </button>
         </div>
 
+        {subjects.length > 4 && (
+          <input
+            type="search"
+            value={subjectQuery}
+            onChange={(e) => setSubjectQuery(e.target.value)}
+            placeholder="Filter subjects..."
+            aria-label="Filter subjects"
+            className="w-full px-3 py-2 rounded-xl sp-input text-xs"
+          />
+        )}
+
         <div className="flex-1 overflow-y-auto glass-scroll space-y-2 pr-1">
-          {subjects.map((sub, idx) => {
+          {subjects
+            .filter((s) => !subjectQuery.trim() || s.name.toLowerCase().includes(subjectQuery.trim().toLowerCase()))
+            .map((sub, idx) => {
             const isEditing = editingId === sub.id;
             const isMerging = mergingId === sub.id;
             const isConfirmDel = confirmDeleteId === sub.id;
@@ -156,7 +170,7 @@ export function SubjectManagerModal({
               <div key={sub.id} className="p-3 rounded-2xl sp-inset border border-[var(--studio-border)] space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    {onReorderSubjects && (
+                    {onReorderSubjects && !subjectQuery.trim() && (
                       <div className="flex flex-col gap-0.5 shrink-0">
                         <button
                           type="button"

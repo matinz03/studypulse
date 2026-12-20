@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Moon, Palette, Sparkles, Sun, X } from 'lucide-react';
+import { Check, Moon, Palette, Shuffle, Sparkles, Sun, X } from 'lucide-react';
 import { ThemeId, UI_THEMES, getThemeMeta } from '../themes';
 
 interface ThemeSelectorModalProps {
@@ -29,20 +29,34 @@ export function ThemeSelectorModal({ themeId, onSelectTheme, onClose }: ThemeSel
   }, []);
 
   const [filter, setFilter] = useState<ThemeFilter>('all');
+  const [themeQuery, setThemeQuery] = useState('');
   const currentMeta = getThemeMeta(themeId);
 
   const visibleThemes = useMemo(() => {
-    switch (filter) {
-      case 'light':
-        return UI_THEMES.filter((t) => t.light);
-      case 'dark':
-        return UI_THEMES.filter((t) => !t.light);
-      case 'study':
-        return UI_THEMES.filter((t) => t.category === 'study');
-      default:
-        return UI_THEMES;
-    }
-  }, [filter]);
+    const base =
+      filter === 'light'
+        ? UI_THEMES.filter((t) => t.light)
+        : filter === 'dark'
+          ? UI_THEMES.filter((t) => !t.light)
+          : filter === 'study'
+            ? UI_THEMES.filter((t) => t.category === 'study')
+            : UI_THEMES;
+    const q = themeQuery.trim().toLowerCase();
+    return q
+      ? base.filter(
+          (t) =>
+            t.name.toLowerCase().includes(q) ||
+            t.system.toLowerCase().includes(q) ||
+            t.description.toLowerCase().includes(q)
+        )
+      : base;
+  }, [filter, themeQuery]);
+
+  function pickRandomTheme() {
+    const pool = visibleThemes.length > 1 ? visibleThemes.filter((t) => t.id !== themeId) : UI_THEMES.filter((t) => t.id !== themeId);
+    if (!pool.length) return;
+    onSelectTheme(pool[Math.floor(Math.random() * pool.length)].id);
+  }
 
   return (
     <dialog
@@ -76,6 +90,16 @@ export function ThemeSelectorModal({ themeId, onSelectTheme, onClose }: ThemeSel
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={pickRandomTheme}
+              title="Pick a random theme"
+              aria-label="Pick a random theme"
+              className="px-2.5 py-1.5 sp-badge text-[11px] font-bold flex items-center gap-1 cursor-pointer hover:opacity-90"
+            >
+              <Shuffle className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Surprise</span>
+            </button>
             <button
               type="button"
               onClick={() => onSelectTheme(currentMeta.pairId)}
@@ -121,7 +145,21 @@ export function ThemeSelectorModal({ themeId, onSelectTheme, onClose }: ThemeSel
           })}
         </div>
 
+        <input
+          type="search"
+          value={themeQuery}
+          onChange={(e) => setThemeQuery(e.target.value)}
+          placeholder="Search themes by name or style..."
+          aria-label="Search themes"
+          className="w-full px-3 py-2 rounded-xl sp-input text-xs"
+        />
+
         {/* Theme Grid */}
+        {visibleThemes.length === 0 && (
+          <p className="text-xs text-[var(--sp-fg-muted)] text-center py-6">
+            No themes match &ldquo;{themeQuery.trim()}&rdquo;.
+          </p>
+        )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[60dvh] overflow-y-auto glass-scroll pr-0.5">
           {visibleThemes.map((t) => {
             const active = t.id === themeId;

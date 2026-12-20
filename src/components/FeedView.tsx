@@ -277,6 +277,9 @@ export function FeedView({
           <p className="text-xs text-slate-400 wrap-anywhere">{selectedLabel}</p>
         </div>
         <StudyMetrics activity={myActivity} />
+        <span className="text-[11px] font-mono-num text-[var(--sp-fg-muted)]">
+          Showing {items.length} {items.length === 1 ? 'post' : 'posts'}
+        </span>
       </section>
 
       {matchingResult?.items === null && (
