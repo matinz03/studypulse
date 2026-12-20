@@ -152,3 +152,17 @@
 .vault-score-strip [data-tone=good] strong { color:#10b981; }
 .vault-score-strip [data-tone=bad] strong { color:#f43f5e; }
 .vault-score-strip [data-tone=accent] strong { color:var(--studio-accent); }
+.vault-mastery-pill {
+  font-style:normal; font-size:.7rem; font-weight:800; padding:1px 7px; border-radius:999px;
+  border:1px solid var(--studio-border); background:var(--studio-raised);
+}
+.vault-mastery-pill[data-status=mastered] { color:#10b981; border-color:color-mix(in srgb, #10b981 45%, var(--studio-border)); }
+.vault-mastery-pill[data-status=weak] { color:#f43f5e; border-color:color-mix(in srgb, #f43f5e 45%, var(--studio-border)); }
+.vault-mastery-pill[data-status=practiced] { color:var(--studio-accent); border-color:color-mix(in srgb, var(--studio-accent) 45%, var(--studio-border)); }
+.vault-mastery-track {
+  display:block; width:100%; height:4px; border-radius:999px;
+  background:var(--studio-border); overflow:hidden; margin-top:4px;
+}
+.vault-mastery-track i { display:block; height:100%; border-radius:inherit; background:var(--studio-accent); }
+.vault-mastery-track i[data-status=mastered] { background:#10b981; }
+.vault-mastery-track i[data-status=weak] { background:#f43f5e; }

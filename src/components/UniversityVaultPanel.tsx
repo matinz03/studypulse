@@ -7,10 +7,12 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Pencil,
   RefreshCw,
   Trash2,
 } from 'lucide-react';
 import { SubjectStat, UniversityData } from '../types';
+import { MarkdownContent } from './MarkdownContent';
 import { UniversityExamWorkspace, type LectureContext, type VaultFetch } from './UniversityExamWorkspace';
 import './universityVault.css';
 
@@ -19,6 +21,7 @@ interface UniversityVaultPanelProps {
   apiFetch: VaultFetch;
   onLectureContext: (lecture: LectureContext) => void;
   onOpenCoach: () => void;
+  onFocusLecture?: (lecture: LectureContext) => void;
   subjectBreakdown: SubjectStat[];
   onSyncSubjects: () => Promise<void>;
   onSaveNote: (payload: {
@@ -42,6 +45,7 @@ export function UniversityVaultPanel({
   apiFetch,
   onLectureContext,
   onOpenCoach,
+  onFocusLecture,
   subjectBreakdown,
   onSyncSubjects,
   onSaveNote,
@@ -64,6 +68,8 @@ export function UniversityVaultPanel({
   const [examDate, setExamDate] = useState('2027-01-25');
   const [examHours, setExamHours] = useState(40);
   const [noteQuery, setNoteQuery] = useState('');
+  const [editingNoteId, setEditingNoteId] = useState<number | null>(null);
+  const [expandedNoteId, setExpandedNoteId] = useState<number | null>(null);
 
   async function handleSync() {
     if (syncingCourses) return;
@@ -83,15 +89,40 @@ export function UniversityVaultPanel({
     setSavingNote(true);
     try {
       await onSaveNote({
+        id: editingNoteId ?? undefined,
         subjectName: noteSubject,
         title: noteTitle.trim(),
         contentMd: noteContent.trim(),
       });
+      setEditingNoteId(null);
       setNoteTitle('');
       setNoteContent('');
     } finally {
       setSavingNote(false);
     }
+  }
+
+  function exportAllNotesMd() {
+    if (!university.notes.length) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const md = [
+      `---`,
+      `type: studypulse-notes-export`,
+      `date: ${today}`,
+      `count: ${university.notes.length}`,
+      `---`,
+      '',
+      `# StudyPulse Notes Export (${today})`,
+      '',
+      ...university.notes.map((n) => `## ${n.title}\n\n*Course:* ${n.subjectName}\n\n${n.contentMd}\n\n---\n`),
+    ].join('\n');
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `studypulse_all_notes_${today}.md`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   function downloadObsidianMd(title: string, subject: string, content: string) {
@@ -187,7 +218,7 @@ export function UniversityVaultPanel({
             ))}
           </div>
           {subTab === 'university-exams' && <UniversityExamWorkspace apiFetch={apiFetch}
-            onLectureContext={onLectureContext} onOpenCoach={onOpenCoach} />}
+            onLectureContext={onLectureContext} onOpenCoach={onOpenCoach} onFocusLecture={onFocusLecture} />}
 
           {subTab === 'notes' && (
             <div className="space-y-4">
@@ -268,7 +299,35 @@ export function UniversityVaultPanel({
 
               {/* Obsidian Scratchpad Composer */}
               <form onSubmit={submitNote} className="p-3.5 rounded-2xl sp-inset space-y-3 border border-[var(--studio-border)]">
-                <div className="text-xs font-bold text-[var(--sp-fg)]">Obsidian 00 Inbox Session Note</div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-[var(--sp-fg)]">
+                    {editingNoteId ? 'Edit Session Note' : 'Obsidian 00 Inbox Session Note'}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {editingNoteId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingNoteId(null);
+                          setNoteTitle('');
+                          setNoteContent('');
+                        }}
+                        className="px-2 py-1 rounded-lg sp-badge text-[11px] font-bold cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                    {university.notes.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={exportAllNotesMd}
+                        className="px-2.5 py-1 rounded-lg sp-badge text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Download className="w-3 h-3" aria-hidden="true" /> Export all (.md)
+                      </button>
+                    )}
+                  </div>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
                     type="text"
@@ -301,7 +360,7 @@ export function UniversityVaultPanel({
                   disabled={savingNote}
                   className="w-full py-2.5 rounded-xl sp-btn-primary text-xs font-extrabold cursor-pointer"
                 >
-                  {savingNote ? 'Saving...' : 'Save Note'}
+                  {savingNote ? 'Saving...' : editingNoteId ? 'Update Note' : 'Save Note'}
                 </button>
               </form>
 
@@ -345,6 +404,20 @@ export function UniversityVaultPanel({
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
+                        onClick={() => {
+                          setEditingNoteId(n.id);
+                          setNoteTitle(n.title);
+                          setNoteSubject(n.subjectName);
+                          setNoteContent(n.contentMd);
+                        }}
+                        className="px-2 py-1 rounded-lg sp-badge text-xs font-bold flex items-center gap-1 cursor-pointer"
+                        title="Edit note"
+                        aria-label={`Edit ${n.title}`}
+                      >
+                        <Pencil className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => downloadObsidianMd(n.title, n.subjectName, n.contentMd)}
                         className="px-2.5 py-1 rounded-lg sp-badge text-xs font-bold flex items-center gap-1 cursor-pointer"
                         title="Download Obsidian Markdown with YAML frontmatter"
@@ -362,8 +435,23 @@ export function UniversityVaultPanel({
                       </button>
                     </div>
                   </div>
-                  <div className="text-xs text-[var(--sp-fg-muted)] line-clamp-2 whitespace-pre-line">{n.contentMd}</div>
-                  <div className="text-[11px] font-mono-num text-[var(--sp-fg-muted)] opacity-80">{n.subjectName} · {n.contentMd.length} chars</div>
+                  {expandedNoteId === n.id ? (
+                    <div className="pt-1.5 border-t border-[var(--studio-border)]">
+                      <MarkdownContent text={n.contentMd} />
+                    </div>
+                  ) : (
+                    <div className="text-xs text-[var(--sp-fg-muted)] line-clamp-2 whitespace-pre-line">{n.contentMd}</div>
+                  )}
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono-num text-[var(--sp-fg-muted)] opacity-85">
+                    <span>{n.subjectName} · {n.contentMd.length} chars</span>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedNoteId(curr => (curr === n.id ? null : n.id))}
+                      className="font-sans font-bold text-[var(--studio-accent)] cursor-pointer"
+                    >
+                      {expandedNoteId === n.id ? 'Collapse' : 'Preview Markdown'}
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

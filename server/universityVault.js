@@ -1,7 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 const origin = 'https://university.matinz03.tech';
-const courses = ['internet-architecture-and-technologies'];
+const courses = [
+  'internet-architecture-and-technologies',
+  'cloud-computing-technologies',
+  'computer-architectures',
+  'data-science-and-database-technologies',
+];
 const cached = new Map();
 function cacheSet(key, data) {
   const now = Date.now();
@@ -251,7 +256,55 @@ export function mountUniversityVault(app, auth, db) {
       status TEXT NOT NULL, in_session INTEGER NOT NULL,
       PRIMARY KEY (user_id, title, date, time)
     );
+    CREATE TABLE IF NOT EXISTS university_mistake_queue (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      course TEXT NOT NULL,
+      lecture TEXT NOT NULL,
+      lecture_title TEXT NOT NULL,
+      question_id TEXT NOT NULL,
+      question_json TEXT NOT NULL,
+      miss_count INTEGER NOT NULL DEFAULT 1,
+      correct_streak INTEGER NOT NULL DEFAULT 0,
+      last_missed_at INTEGER NOT NULL,
+      last_reviewed_at INTEGER,
+      dismissed INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (user_id, course, lecture, question_id)
+    );
+    CREATE INDEX IF NOT EXISTS university_mistake_active ON university_mistake_queue(user_id, dismissed, last_missed_at);
   `);
+
+  const upsertMiss = db.prepare(`
+    INSERT INTO university_mistake_queue (user_id, course, lecture, lecture_title, question_id, question_json, miss_count, correct_streak, last_missed_at, last_reviewed_at, dismissed)
+    VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?, 0)
+    ON CONFLICT(user_id, course, lecture, question_id) DO UPDATE SET
+      lecture_title = excluded.lecture_title,
+      question_json = excluded.question_json,
+      miss_count = university_mistake_queue.miss_count + 1,
+      correct_streak = 0,
+      last_missed_at = excluded.last_missed_at,
+      last_reviewed_at = excluded.last_reviewed_at,
+      dismissed = 0
+  `);
+  const getMistake = db.prepare('SELECT * FROM university_mistake_queue WHERE user_id = ? AND course = ? AND lecture = ? AND question_id = ?');
+  const markMistakeCorrect = db.prepare(`
+    UPDATE university_mistake_queue
+    SET correct_streak = ?, last_reviewed_at = ?, dismissed = ?
+    WHERE user_id = ? AND course = ? AND lecture = ? AND question_id = ?
+  `);
+
+  function recordOutcome(userId, courseSlug, lectureId, lectureTitle, q, isCorrect, now = Date.now()) {
+    if (!q || !q.id) return { correctStreak: isCorrect ? 1 : 0, graduated: false };
+    if (!isCorrect) {
+      upsertMiss.run(userId, courseSlug, lectureId, lectureTitle || lectureId, String(q.id), JSON.stringify(q), now, now);
+      return { correctStreak: 0, graduated: false };
+    }
+    const existing = getMistake.get(userId, courseSlug, lectureId, String(q.id));
+    if (!existing || existing.dismissed) return { correctStreak: 2, graduated: false };
+    const nextStreak = (existing.correct_streak || 0) + 1;
+    const graduated = nextStreak >= 2;
+    markMistakeCorrect.run(nextStreak, now, graduated ? 1 : 0, userId, courseSlug, lectureId, String(q.id));
+    return { correctStreak: nextStreak, graduated };
+  }
 
   const base = '/api/university/vault';
   const route = handler => (req, res) => Promise.resolve(handler(req, res)).catch(() => {
@@ -259,8 +312,13 @@ export function mountUniversityVault(app, auth, db) {
   });
   const get = db.prepare('SELECT * FROM university_exam_attempts WHERE user_id = ? AND id = ?');
   const active = db.prepare('SELECT * FROM university_exam_attempts WHERE user_id = ? AND course = ? AND lecture = ? AND mode = ? AND finished_at IS NULL');
-  app.get(base + '/catalog', auth, route(async (req, res) => {
-    res.json({ courses: await Promise.all(courses.map(c => universityJson('/exams/' + c + '/manifest.json'))) });
+  app.get(base + '/catalog', auth, route(async (_req, res) => {
+    const settled = await Promise.allSettled(courses.map(c => universityJson('/exams/' + c + '/manifest.json')));
+    const available = settled
+      .filter(result => result.status === 'fulfilled' && Array.isArray(result.value?.lectures))
+      .map(result => result.value);
+    if (!available.length) throw new Error('No course manifests available.');
+    res.json({ courses: available });
   }));
 
   app.get(base + '/lectures/:course/:lecture', auth, route(async (req, res) => {
@@ -344,9 +402,147 @@ export function mountUniversityVault(app, auth, db) {
       if (option === null) delete answers[q.id];
       else answers[q.id] = option;
     }
+    const now = Date.now();
     db.prepare('UPDATE university_exam_attempts SET answers=?, revision=revision+1, finished_at=?, score=? WHERE id=?')
-      .run(JSON.stringify(answers), submit ? Date.now() : null, submit ? scoreAttempt(questions, answers, row.mode) : null, row.id);
+      .run(JSON.stringify(answers), submit ? now : null, submit ? scoreAttempt(questions, answers, row.mode) : null, row.id);
+    if (submit) {
+      for (const q of questions) {
+        if (!Object.hasOwn(answers, q.id)) continue;
+        recordOutcome(req.user.id, row.course, row.lecture, row.title, q, answers[q.id] === q.correctIndex, now);
+      }
+    } else if (row.mode === 'practice' && req.body.option !== null) {
+      const q = questions.find(item => item.id === req.body.questionId);
+      if (q) recordOutcome(req.user.id, row.course, row.lecture, row.title, q, req.body.option === q.correctIndex, now);
+    }
     res.json({ attempt: getAttempt(get.get(req.user.id, row.id), true) });
+  });
+
+  function backfillMistakesIfEmpty(userId) {
+    const count = db.prepare('SELECT COUNT(*) AS c FROM university_mistake_queue WHERE user_id = ?').get(userId).c;
+    if (count > 0) return;
+    const finished = db.prepare(`
+      SELECT course, lecture, title, questions, answers, finished_at
+      FROM university_exam_attempts
+      WHERE user_id = ? AND finished_at IS NOT NULL
+      ORDER BY finished_at ASC LIMIT 80
+    `).all(userId);
+    for (const row of finished) {
+      const qs = safeJsonParse(row.questions, []);
+      const ans = safeJsonParse(row.answers, {});
+      for (const q of qs) {
+        if (!Object.hasOwn(ans, q.id)) continue;
+        recordOutcome(userId, row.course, row.lecture, row.title, q, ans[q.id] === q.correctIndex, row.finished_at);
+      }
+    }
+  }
+
+  app.get(base + '/mastery', auth, (req, res) => {
+    backfillMistakesIfEmpty(req.user.id);
+    const finished = db.prepare(`
+      SELECT course, lecture, title, questions, answers, score, finished_at
+      FROM university_exam_attempts
+      WHERE user_id = ? AND finished_at IS NOT NULL
+      ORDER BY finished_at DESC LIMIT 200
+    `).all(req.user.id);
+    const weakRows = db.prepare(`
+      SELECT course, lecture, COUNT(*) AS weak_count
+      FROM university_mistake_queue
+      WHERE user_id = ? AND dismissed = 0
+      GROUP BY course, lecture
+    `).all(req.user.id);
+    const weakMap = new Map(weakRows.map(r => [`${r.course}/${r.lecture}`, r.weak_count]));
+    const summary = new Map();
+    for (const row of finished) {
+      const key = `${row.course}/${row.lecture}`;
+      const qs = safeJsonParse(row.questions, []);
+      const ans = safeJsonParse(row.answers, {});
+      const correct = qs.filter(q => Object.hasOwn(ans, q.id) && ans[q.id] === q.correctIndex).length;
+      const accuracy = qs.length > 0 ? Math.round((correct / qs.length) * 100) : 0;
+      const existing = summary.get(key);
+      if (!existing) {
+        summary.set(key, {
+          course: row.course,
+          lecture: row.lecture,
+          title: row.title,
+          attempts: 1,
+          bestAccuracy: accuracy,
+          lastAccuracy: accuracy,
+          bestScore: row.score ?? 0,
+          weakCount: weakMap.get(key) || 0,
+        });
+      } else {
+        existing.attempts += 1;
+        existing.bestAccuracy = Math.max(existing.bestAccuracy, accuracy);
+        existing.bestScore = Math.max(existing.bestScore, row.score ?? 0);
+      }
+    }
+    const items = [...summary.values()].map(item => ({
+      ...item,
+      status: item.weakCount === 0 && item.bestAccuracy >= 80
+        ? 'mastered'
+        : item.weakCount > 0 && item.lastAccuracy < 60
+          ? 'weak'
+          : 'practiced',
+    }));
+    const totalWeak = weakRows.reduce((sum, r) => sum + r.weak_count, 0);
+    res.json({ mastery: items, totalWeak });
+  });
+
+  app.get(base + '/mistakes', auth, (req, res) => {
+    backfillMistakesIfEmpty(req.user.id);
+    const courseFilter = typeof req.query?.course === 'string' && courses.includes(req.query.course) ? req.query.course : null;
+    const rows = courseFilter
+      ? db.prepare(`SELECT * FROM university_mistake_queue WHERE user_id = ? AND dismissed = 0 AND course = ? ORDER BY last_missed_at DESC LIMIT 120`).all(req.user.id, courseFilter)
+      : db.prepare(`SELECT * FROM university_mistake_queue WHERE user_id = ? AND dismissed = 0 ORDER BY last_missed_at DESC LIMIT 120`).all(req.user.id);
+    const mistakes = rows.map(row => {
+      const q = safeJsonParse(row.question_json, null);
+      if (!q || !Array.isArray(q.options)) return null;
+      return {
+        course: row.course,
+        lecture: row.lecture,
+        lectureTitle: row.lecture_title,
+        questionId: row.question_id,
+        prompt: q.prompt,
+        options: q.options,
+        verified: Boolean(q.verified),
+        moodleRef: q.moodleRef || null,
+        missCount: row.miss_count,
+        correctStreak: row.correct_streak,
+        lastMissedAt: row.last_missed_at,
+      };
+    }).filter(Boolean);
+    res.json({ mistakes, total: mistakes.length });
+  });
+
+  app.post(base + '/mistakes/answer', auth, (req, res) => {
+    const courseSlug = typeof req.body?.course === 'string' ? req.body.course : '';
+    const lectureId = typeof req.body?.lecture === 'string' ? req.body.lecture : '';
+    const questionId = typeof req.body?.questionId === 'string' ? req.body.questionId : '';
+    const option = req.body?.option;
+    const row = getMistake.get(req.user.id, courseSlug, lectureId, questionId);
+    if (!row) return res.status(404).json({ error: 'Question not found in weak spots.' });
+    const q = safeJsonParse(row.question_json, null);
+    if (!q || !Number.isInteger(option) || option < 0 || option >= (q.options?.length || 0)) {
+      return res.status(400).json({ error: 'Invalid answer option.' });
+    }
+    const isCorrect = option === q.correctIndex;
+    const outcome = recordOutcome(req.user.id, courseSlug, lectureId, row.lecture_title, q, isCorrect, Date.now());
+    res.json({
+      isCorrect,
+      correctIndex: q.correctIndex,
+      explanation: q.explanation || '',
+      correctStreak: outcome.correctStreak,
+      graduated: outcome.graduated,
+    });
+  });
+
+  app.post(base + '/mistakes/dismiss', auth, (req, res) => {
+    const courseSlug = typeof req.body?.course === 'string' ? req.body.course : '';
+    const lectureId = typeof req.body?.lecture === 'string' ? req.body.lecture : '';
+    const questionId = typeof req.body?.questionId === 'string' ? req.body.questionId : '';
+    db.prepare('UPDATE university_mistake_queue SET dismissed = 1, last_reviewed_at = ? WHERE user_id = ? AND course = ? AND lecture = ? AND question_id = ?')
+      .run(Date.now(), req.user.id, courseSlug, lectureId, questionId);
+    res.json({ ok: true });
   });
 
   const chatWindows = new Map();

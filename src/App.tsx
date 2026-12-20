@@ -2257,7 +2257,24 @@ export function App() {
                       subjectBreakdown={data.subjectBreakdown}
                       onSyncSubjects={handleSyncUniversitySubjects}
                       onSaveNote={handleSaveStudyNote} onDeleteNote={handleDeleteStudyNote} onSaveExamGoal={handleSaveExamGoal}
-                      onLectureContext={setLectureContext} onOpenCoach={() => setTab('coach')} />
+                      onLectureContext={setLectureContext}
+                      onOpenCoach={() => setTab('coach')}
+                      onFocusLecture={({ course, title }) => {
+                        const matched = data.subjects.find(
+                          (s) => s.name.toLowerCase() === course.toLowerCase()
+                        );
+                        if (matched) setSelectedSubjectId(matched.id);
+                        if (!isRunning) {
+                          setFocusTask(title.slice(0, 100));
+                          if (mode !== 'pomodoro' && elapsedSec === 0) setMode('pomodoro');
+                        }
+                        setTab('focus');
+                        pushToast(
+                          isRunning
+                            ? `Opened Focus tab for ${title}`
+                            : `Ready to focus on ${title}`
+                        );
+                      }} />
                   </div>}
                   {studyPages.coach && <div hidden={tab !== 'coach'}>
                     <UniversityStudyCoach apiFetch={apiFetch} active={tab === 'coach'}

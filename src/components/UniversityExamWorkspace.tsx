@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Check, ClipboardCheck, Copy, Download, Flag, Printer, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Check, ClipboardCheck, Copy, Download, Flag, Play, Printer, Search, Sparkles, X } from 'lucide-react';
 import { MarkdownContent } from './MarkdownContent';
 
 export type VaultFetch = (url: string, init?: RequestInit, raw?: boolean) => Promise<any>;
@@ -12,13 +12,17 @@ interface Course { course: string; courseSlug: string; lectures: Lecture[] }
 interface Question { id: string; prompt: string; options: string[]; verified: boolean; moodleRef: string | null; correctIndex?: number; explanation?: string }
 interface Attempt { id: string; mode: Mode; revision: number; startedAt: number; finishedAt: number | null; total: number; score: number | null; answers: Record<string, number>; questions: Question[] }
 interface LectureDetails { memo: string; memoUrl: string; attempts: Attempt[]; best: { mode: Mode; score: number }[] }
+interface MasteryItem { course: string; lecture: string; title: string; attempts: number; bestAccuracy: number; lastAccuracy: number; bestScore: number; weakCount: number; status: 'mastered' | 'practiced' | 'weak' }
+interface MistakeItem { course: string; lecture: string; lectureTitle: string; questionId: string; prompt: string; options: string[]; verified: boolean; moodleRef: string | null; missCount: number; correctStreak: number; lastMissedAt: number }
+interface MistakeGrade { isCorrect: boolean; correctIndex: number; explanation: string; correctStreak: number; graduated: boolean; picked: number }
 
 const label = (mode: Mode) => mode === 'exam' ? 'Exam' : 'Practice';
 
-export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoach }: {
+export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoach, onFocusLecture }: {
   apiFetch: VaultFetch;
   onLectureContext: (lecture: LectureContext) => void;
   onOpenCoach: () => void;
+  onFocusLecture?: (lecture: LectureContext) => void;
 }) {
   const [courses, setCourses] = useState<Course[]>();
   const [selected, setSelected] = useState<{ course: Course; lecture: Lecture }>();
@@ -42,6 +46,12 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
   });
   const [quizNow, setQuizNow] = useState(() => Date.now());
   const [copiedMemo, setCopiedMemo] = useState(false);
+  const [mastery, setMastery] = useState<Map<string, MasteryItem>>(() => new Map());
+  const [totalWeak, setTotalWeak] = useState(0);
+  const [drillOpen, setDrillOpen] = useState(false);
+  const [mistakes, setMistakes] = useState<MistakeItem[]>([]);
+  const [drillPos, setDrillPos] = useState(0);
+  const [drillGrades, setDrillGrades] = useState<Record<string, MistakeGrade>>({});
   const path = selected ? vaultUrl + '/lectures/' + selected.course.courseSlug + '/' + selected.lecture.id : '';
   const message = (reason: unknown) => setError(reason instanceof Error ? reason.message : 'Something went wrong. Try again.');
 
@@ -49,8 +59,65 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
     let current = true;
     apiFetch(vaultUrl + '/catalog').then(result => { if (current) setCourses(result.courses); })
       .catch(reason => { if (current) message(reason); });
+    apiFetch(vaultUrl + '/mastery').then(result => {
+      if (!current || !Array.isArray(result?.mastery)) return;
+      const map = new Map<string, MasteryItem>();
+      for (const item of result.mastery) map.set(`${item.course}/${item.lecture}`, item);
+      setMastery(map);
+      setTotalWeak(Number(result.totalWeak || 0));
+    }).catch(() => { /* Mastery summary is additive */ });
     return () => { current = false; };
   }, [apiFetch, retry]);
+
+  async function openWeakSpots() {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await apiFetch(vaultUrl + '/mistakes');
+      setMistakes(result.mistakes || []);
+      setDrillGrades({});
+      setDrillPos(0);
+      setDrillOpen(true);
+    } catch (reason) { message(reason); }
+    finally { setBusy(false); }
+  }
+
+  async function answerMistake(item: MistakeItem, option: number) {
+    if (busy) return;
+    const key = `${item.course}/${item.lecture}/${item.questionId}`;
+    if (drillGrades[key]) return;
+    setBusy(true);
+    setError('');
+    try {
+      const res = await apiFetch(vaultUrl + '/mistakes/answer', {
+        method: 'POST',
+        body: JSON.stringify({ course: item.course, lecture: item.lecture, questionId: item.questionId, option }),
+      });
+      setDrillGrades(prev => ({ ...prev, [key]: { ...res, picked: option } }));
+      if (res.graduated) setTotalWeak(w => Math.max(0, w - 1));
+      setMistakes(curr => curr.map(m =>
+        m.course === item.course && m.lecture === item.lecture && m.questionId === item.questionId
+          ? { ...m, correctStreak: res.correctStreak, missCount: res.isCorrect ? m.missCount : m.missCount + 1 }
+          : m
+      ));
+    } catch (reason) { message(reason); }
+    finally { setBusy(false); }
+  }
+
+  async function dismissMistake(item: MistakeItem) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await apiFetch(vaultUrl + '/mistakes/dismiss', {
+        method: 'POST',
+        body: JSON.stringify({ course: item.course, lecture: item.lecture, questionId: item.questionId }),
+      });
+      setMistakes(curr => curr.filter(m => !(m.course === item.course && m.lecture === item.lecture && m.questionId === item.questionId)));
+      setTotalWeak(w => Math.max(0, w - 1));
+      setDrillPos(p => Math.max(0, Math.min(p, mistakes.length - 2)));
+    } catch (reason) { message(reason); }
+    finally { setBusy(false); }
+  }
 
   useEffect(() => {
     if (!path) return;
@@ -231,8 +298,76 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
     {error && <div role="alert" className="vault-notice">{error} {!attempt
       ? <button type="button" onClick={() => { setError(''); setRetry(n => n + 1); }}>Retry</button>
       : <button type="button" onClick={() => setError('')}>Dismiss</button>}</div>}
-    {!selected && <>
-      <header className="vault-heading"><h3>University Exams</h3><p>Review lecture memos, practice questions, or take an exam. Your progress follows your account.</p></header>
+    {!selected && drillOpen && (() => {
+      const safeDrill = Math.min(drillPos, Math.max(0, mistakes.length - 1));
+      const item = mistakes[safeDrill];
+      const key = item ? `${item.course}/${item.lecture}/${item.questionId}` : '';
+      const grade = key ? drillGrades[key] : undefined;
+      return <>
+        <button className="vault-back" type="button" disabled={busy} onClick={() => { setDrillOpen(false); setRetry(n => n + 1); }}><ArrowLeft size={16} /> Back to courses</button>
+        <header className="vault-heading">
+          <h3><Sparkles size={16} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-2px', marginRight: 6 }} />Weak Spots Drill</h3>
+          <p>{mistakes.length} active {mistakes.length === 1 ? 'question' : 'questions'} · Answer correctly twice in a row to graduate.</p>
+        </header>
+        {!item ? (
+          <div className="vault-notice">All weak spots cleared! Keep practicing lectures to stay sharp.</div>
+        ) : (
+          <div className="vault-question">
+            <div className="vault-msg-head">
+              <p className="vault-muted">{safeDrill + 1} / {mistakes.length} · {item.lectureTitle} · Streak {item.correctStreak}/2</p>
+              <button type="button" disabled={busy} onClick={() => void dismissMistake(item)}>Dismiss</button>
+            </div>
+            <h4>{item.prompt}</h4>
+            <div className="vault-stack">
+              {item.options.map((option, index) => {
+                const picked = grade?.picked === index;
+                return (
+                  <button
+                    key={index}
+                    type="button"
+                    disabled={busy || Boolean(grade)}
+                    data-grade={grade && index === grade.correctIndex ? 'correct' : grade && picked ? 'incorrect' : undefined}
+                    onClick={() => void answerMistake(item, index)}
+                  >
+                    {String.fromCharCode(65 + index)}. {option}
+                    {grade && index === grade.correctIndex ? ' · Correct' : grade && picked ? ' · Your answer' : ''}
+                  </button>
+                );
+              })}
+            </div>
+            {grade && (
+              <div className="vault-notice">
+                <strong>
+                  {grade.graduated
+                    ? 'Mastered & graduated!'
+                    : grade.isCorrect
+                      ? `Correct! Streak ${grade.correctStreak}/2 — one more to graduate.`
+                      : 'Reset streak to 0/2 — keep reviewing.'}
+                </strong>
+                {grade.explanation && <p style={{ marginTop: 6 }}>{grade.explanation}</p>}
+              </div>
+            )}
+            <div className="vault-actions">
+              <button type="button" disabled={safeDrill === 0} onClick={() => setDrillPos(p => Math.max(0, p - 1))}><ArrowLeft size={15} /> Previous</button>
+              <button type="button" disabled={safeDrill + 1 >= mistakes.length} onClick={() => setDrillPos(p => Math.min(mistakes.length - 1, p + 1))}>Next <ArrowRight size={15} /></button>
+              <button type="button" onClick={() => void openWeakSpots()}>Refresh queue</button>
+            </div>
+          </div>
+        )}
+      </>;
+    })()}
+    {!selected && !drillOpen && <>
+      <header className="vault-heading">
+        <div className="vault-msg-head" style={{ flexWrap: 'wrap' }}>
+          <h3>University Exams</h3>
+          {totalWeak > 0 && (
+            <button type="button" className="vault-primary" disabled={busy} onClick={() => void openWeakSpots()}>
+              <Sparkles size={14} aria-hidden="true" /> Review Weak Spots ({totalWeak})
+            </button>
+          )}
+        </div>
+        <p>Review lecture memos, practice questions, or take an exam. Your progress follows your account.</p>
+      </header>
       {courses && courses.some(c => c.lectures.length > 3) && (
         <div className="vault-search-bar" role="search">
           <Search size={16} aria-hidden="true" />
@@ -259,19 +394,50 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
       )}
       {filteredCourses?.map(course => <div key={course.courseSlug} className="vault-stack">
         <h4>{course.course}</h4>
-        {course.lectures.map(lecture => <button key={lecture.id} type="button" className="vault-list-button"
-          onClick={() => {
-            setError(''); setDetails(undefined); setMemoOpen(false); setSelected({ course, lecture });
-            onLectureContext({ course: course.course, title: lecture.title });
-          }}>
-          <BookOpen size={17} aria-hidden="true" /><span><strong>{lecture.title}</strong>
-            <small>{lecture.questionCount} questions · {lecture.moodleVerifiedCount} Moodle references</small></span><ArrowRight size={16} aria-hidden="true" />
-        </button>)}
+        {course.lectures.map(lecture => {
+          const m = mastery.get(`${course.courseSlug}/${lecture.id}`);
+          return (
+            <button key={lecture.id} type="button" className="vault-list-button"
+              onClick={() => {
+                setError(''); setDetails(undefined); setMemoOpen(false); setSelected({ course, lecture });
+                onLectureContext({ course: course.course, title: lecture.title });
+              }}>
+              <BookOpen size={17} aria-hidden="true" />
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <strong style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <span>{lecture.title}</span>
+                  {m && (
+                    <em className="vault-mastery-pill" data-status={m.status}>
+                      {m.status === 'mastered' ? 'Mastered' : m.status === 'weak' ? `${m.weakCount} weak` : `${m.bestAccuracy}%`}
+                    </em>
+                  )}
+                </strong>
+                <small>{lecture.questionCount} questions · {lecture.moodleVerifiedCount} Moodle references{m ? ` · ${m.attempts} ${m.attempts === 1 ? 'attempt' : 'attempts'}` : ''}</small>
+                {m && (
+                  <span className="vault-mastery-track" aria-hidden="true">
+                    <i data-status={m.status} style={{ width: `${m.bestAccuracy}%` }} />
+                  </span>
+                )}
+              </span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </button>
+          );
+        })}
       </div>)}
     </>}
     {selected && !attempt && <>
       <button className="vault-back" type="button" disabled={busy} onClick={() => { setSelected(undefined); setError(''); }}><ArrowLeft size={16} /> Lectures</button>
-      <header className="vault-heading"><h3>{selected.lecture.title}</h3><p>{selected.lecture.questionCount} questions</p></header>
+      <header className="vault-heading">
+        <div className="vault-msg-head" style={{ flexWrap: 'wrap' }}>
+          <h3>{selected.lecture.title}</h3>
+          {onFocusLecture && (
+            <button type="button" onClick={() => onFocusLecture({ course: selected.course.course, title: selected.lecture.title })}>
+              <Play size={13} aria-hidden="true" /> Focus 25m
+            </button>
+          )}
+        </div>
+        <p>{selected.lecture.questionCount} questions</p>
+      </header>
       {!details && !error && <p role="status">Loading lecture…</p>}
       {details && <>
         <div className="vault-actions">
