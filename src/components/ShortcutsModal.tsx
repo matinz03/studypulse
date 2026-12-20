@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Keyboard, X } from 'lucide-react';
+import { Keyboard, Printer, X } from 'lucide-react';
 
 interface ShortcutsModalProps {
   onClose: () => void;
@@ -36,6 +36,12 @@ const SHORTCUT_GROUPS: { title: string; items: { keys: string[]; label: string }
 
 export function ShortcutsModal({ onClose }: ShortcutsModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [query, setQuery] = useState('');
+  const q = query.trim().toLowerCase();
+  const visibleGroups = SHORTCUT_GROUPS.map((g) => ({
+    ...g,
+    items: q ? g.items.filter((i) => i.label.toLowerCase().includes(q) || i.keys.join(' ').toLowerCase().includes(q)) : g.items,
+  })).filter((g) => g.items.length > 0);
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -76,18 +82,43 @@ export function ShortcutsModal({ onClose }: ShortcutsModalProps) {
             </div>
             <h2>Keyboard shortcuts</h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close shortcuts"
-            className="studio-icon-button"
-          >
-            <X className="w-4 h-4" aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              aria-label="Print shortcuts"
+              title="Print cheat sheet"
+              className="studio-icon-button"
+            >
+              <Printer className="w-4 h-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close shortcuts"
+              className="studio-icon-button"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Filter shortcuts..."
+          aria-label="Filter shortcuts"
+          className="w-full px-3 py-2 rounded-xl sp-input text-xs"
+        />
+
         <div className="space-y-4">
-          {SHORTCUT_GROUPS.map((group) => (
+          {visibleGroups.length === 0 && (
+            <p className="text-xs text-[var(--sp-fg-muted)] text-center py-4">
+              No shortcuts match &ldquo;{query.trim()}&rdquo;.
+            </p>
+          )}
+          {visibleGroups.map((group) => (
             <section key={group.title} className="space-y-2">
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--sp-fg-muted)]">
                 {group.title}

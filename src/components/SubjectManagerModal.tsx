@@ -58,6 +58,8 @@ export function SubjectManagerModal({
   const [subjectQuery, setSubjectQuery] = useState('');
 
   const minsByName = new Map(subjectBreakdown.map((s) => [s.name.toLowerCase(), s.minutes]));
+  const totalLoggedMins = subjectBreakdown.reduce((sum, s) => sum + (s.minutes || 0), 0);
+  const totalLoggedLabel = totalLoggedMins >= 60 ? `${Math.floor(totalLoggedMins / 60)}h ${totalLoggedMins % 60}m` : `${totalLoggedMins}m`;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -132,7 +134,7 @@ export function SubjectManagerModal({
           <div>
             <h2 className="text-sm font-extrabold text-white">Manage Subjects ({subjects.length})</h2>
             <p className="text-[11px] text-slate-400">
-              Rename, recolor, reorder, or merge duplicate topics safely
+              {totalLoggedMins > 0 ? `${totalLoggedLabel} logged · ` : ''}Rename, recolor, reorder, or merge safely
             </p>
           </div>
           <button
@@ -146,14 +148,56 @@ export function SubjectManagerModal({
         </div>
 
         {subjects.length > 4 && (
-          <input
-            type="search"
-            value={subjectQuery}
-            onChange={(e) => setSubjectQuery(e.target.value)}
-            placeholder="Filter subjects..."
-            aria-label="Filter subjects"
-            className="w-full px-3 py-2 rounded-xl sp-input text-xs"
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[160px]">
+              <input
+                type="search"
+                value={subjectQuery}
+                onChange={(e) => setSubjectQuery(e.target.value)}
+                placeholder="Filter subjects..."
+                aria-label="Filter subjects"
+                className="w-full px-3 py-2 pr-8 rounded-xl sp-input text-xs"
+              />
+              {subjectQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSubjectQuery('')}
+                  aria-label="Clear subject filter"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--sp-fg-muted)] cursor-pointer text-sm"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+            {onReorderSubjects && subjects.length > 1 && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const sorted = [...subjects].sort((a, b) => a.name.localeCompare(b.name));
+                    void onReorderSubjects(sorted.map((s) => s.id));
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl sp-badge text-[10px] font-bold cursor-pointer hover:opacity-90"
+                  title="Sort subjects alphabetically"
+                >
+                  Sort A–Z
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const sorted = [...subjects].sort(
+                      (a, b) => (minsByName.get(b.name.toLowerCase()) || 0) - (minsByName.get(a.name.toLowerCase()) || 0)
+                    );
+                    void onReorderSubjects(sorted.map((s) => s.id));
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl sp-badge text-[10px] font-bold cursor-pointer hover:opacity-90"
+                  title="Sort subjects by most studied"
+                >
+                  Most studied
+                </button>
+              </div>
+            )}
+          </div>
         )}
 
         <div className="flex-1 overflow-y-auto glass-scroll space-y-2 pr-1">

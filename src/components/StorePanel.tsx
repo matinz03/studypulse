@@ -65,7 +65,9 @@ export function StorePanel({
     { key: 'permanent', label: 'Permanent', count: shop.sections.permanent.length },
   ];
 
-  const items: ShopItem[] = (shop.sections[tier] || []).filter((item) => {
+  const tierItems = shop.sections[tier] || [];
+  const affordableCount = tierItems.filter((item) => !item.unlocked && (item.remaining === null || item.remaining > 0) && user.coins >= item.price).length;
+  const items: ShopItem[] = tierItems.filter((item) => {
     if (affordableOnly && !item.unlocked && user.coins < item.price) return false;
     const q = storeQuery.trim().toLowerCase();
     return !q || item.name.toLowerCase().includes(q) || item.desc.toLowerCase().includes(q);
@@ -258,14 +260,26 @@ export function StorePanel({
 
       {/* Item Search & Affordable Filter */}
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          value={storeQuery}
-          onChange={(e) => setStoreQuery(e.target.value)}
-          placeholder="Search shop items..."
-          aria-label="Search shop items"
-          className="flex-1 min-w-[140px] px-3 py-1.5 rounded-xl sp-input text-xs"
-        />
+        <div className="relative flex-1 min-w-[140px]">
+          <input
+            type="search"
+            value={storeQuery}
+            onChange={(e) => setStoreQuery(e.target.value)}
+            placeholder="Search shop items..."
+            aria-label="Search shop items"
+            className="w-full px-3 py-1.5 pr-8 rounded-xl sp-input text-xs"
+          />
+          {storeQuery && (
+            <button
+              type="button"
+              aria-label="Clear shop search"
+              onClick={() => setStoreQuery('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--sp-fg-muted)] cursor-pointer text-sm"
+            >
+              ×
+            </button>
+          )}
+        </div>
         <button
           type="button"
           aria-pressed={affordableOnly}
@@ -274,8 +288,11 @@ export function StorePanel({
             affordableOnly ? 'sp-tab-active' : 'sp-inset text-[var(--sp-fg-soft)]'
           }`}
         >
-          Can afford
+          Can afford ({affordableCount})
         </button>
+        <span className="font-mono-num text-[10px] text-[var(--sp-fg-muted)]">
+          {items.length}/{tierItems.length}
+        </span>
       </div>
 
       {/* Item Cards */}
@@ -334,6 +351,11 @@ export function StorePanel({
                   {item.maxPerPeriod !== null && (
                     <div className="text-[10px] font-mono-num text-[var(--sp-fg-muted)] mt-0.5">
                       Stock: {item.remaining}/{item.maxPerPeriod} remaining
+                    </div>
+                  )}
+                  {!item.unlocked && !soldOut && !canAfford && (
+                    <div className="text-[10px] font-mono-num text-amber-400/90 mt-0.5">
+                      Need {item.price - user.coins} more coins
                     </div>
                   )}
                 </div>

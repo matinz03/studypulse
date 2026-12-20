@@ -160,6 +160,21 @@ export function RoomsView({
   const [confirmClearChat, setConfirmClearChat] = useState(false);
   const [members, setMembers] = useState<RoomMember[]>([]);
   const [membersLoading, setMembersLoading] = useState(false);
+  const roomSearchRef = useRef<HTMLInputElement>(null);
+  const [copiedRoomInfo, setCopiedRoomInfo] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && /INPUT|TEXTAREA|SELECT/.test(target.tagName)) return;
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        roomSearchRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const railRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ down: boolean; startX: number; scrollLeft: number; dragged: boolean }>({
     down: false,
@@ -589,10 +604,11 @@ export function RoomsView({
 
       <div className="flex flex-wrap items-center gap-2 mb-2.5">
         <input
+          ref={roomSearchRef}
           type="search"
           value={roomSearch}
           onChange={(e) => setRoomSearch(e.target.value)}
-          placeholder="Filter rooms by name or topic..."
+          placeholder="Filter rooms by name or topic... ( / )"
           aria-label="Filter study rooms"
           className="flex-1 min-w-[160px] px-3 py-2 rounded-xl sp-input text-xs"
         />
@@ -802,6 +818,22 @@ export function RoomsView({
             </div>
 
             <div className="studio-current-room-actions">
+              <button
+                type="button"
+                onClick={async () => {
+                  const text = `${currentRoom.icon} ${currentRoom.name} — ${currentRoom.activeCount} studying / ${currentRoom.totalCount} seated${currentRoom.inviteCode ? ` · ${window.location.origin}/?invite=${currentRoom.inviteCode}` : ''}`;
+                  try {
+                    await navigator.clipboard.writeText(text);
+                    setCopiedRoomInfo(true);
+                    window.setTimeout(() => setCopiedRoomInfo(false), 1600);
+                  } catch { /* ignore */ }
+                }}
+                title="Copy room summary"
+                aria-label="Copy room summary"
+                className="h-9 px-2.5 rounded-xl sp-badge text-[11px] font-bold flex items-center gap-1 cursor-pointer hover:opacity-90 transition"
+              >
+                {copiedRoomInfo ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <span>Info</span>}
+              </button>
               {currentRoom.inviteCode && (
                 <button
                   type="button"
@@ -1078,14 +1110,19 @@ export function RoomsView({
                   </div>
                   {(currentRoom.messages || []).length > 0 && (
                     <div className="max-h-28 overflow-y-auto space-y-1 pr-1">
-                      {(currentRoom.messages || []).slice(-6).map((m) => (
-                        <div key={m.id} className="text-[11px] flex items-baseline gap-1.5">
-                          <span className="font-bold text-white shrink-0">
-                            {m.avatar} {m.displayName}:
-                          </span>
-                          <span className="text-slate-300 break-words">{m.content}</span>
-                        </div>
-                      ))}
+                      {(currentRoom.messages || []).slice(-6).map((m) => {
+                        const minsAgo = Math.max(0, Math.floor((nowMs - m.createdAt) / 60_000));
+                        const age = minsAgo < 1 ? 'now' : minsAgo < 60 ? `${minsAgo}m` : `${Math.floor(minsAgo / 60)}h`;
+                        return (
+                          <div key={m.id} className="text-[11px] flex items-baseline gap-1.5">
+                            <span className="font-bold text-white shrink-0">
+                              {m.avatar} {m.displayName}:
+                            </span>
+                            <span className="text-slate-300 break-words flex-1 min-w-0">{m.content}</span>
+                            <span className="text-[10px] font-mono-num text-[var(--sp-fg-muted)] shrink-0">{age}</span>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                   {chatError && (

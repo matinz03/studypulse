@@ -55,7 +55,9 @@ export function CompeteView({
   const [selectedRivalId, setSelectedRivalId] = useState<number | null>(null);
   const [nudgedId, setNudgedId] = useState<number | null>(null);
   const [peerSort, setPeerSort] = useState<'week' | 'streak' | 'level'>('week');
+  const [onlineOnly, setOnlineOnly] = useState(false);
   const [copiedRank, setCopiedRank] = useState(false);
+  const [copiedBoard, setCopiedBoard] = useState(false);
 
   const friends = useMemo(() => directory.filter((d) => d.isFriend), [directory]);
 
@@ -131,16 +133,27 @@ export function CompeteView({
 
   const filteredDirectory = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = q
-      ? directory.filter(
-          (d) => d.username.toLowerCase().includes(q) || d.displayName.toLowerCase().includes(q)
-        )
-      : [...directory];
+    const list = directory.filter((d) => {
+      if (onlineOnly && !d.isOnline) return false;
+      return !q || d.username.toLowerCase().includes(q) || d.displayName.toLowerCase().includes(q);
+    });
     if (peerSort === 'streak') list.sort((a, b) => b.streakDays - a.streakDays || b.weekMins - a.weekMins);
     else if (peerSort === 'level') list.sort((a, b) => b.level - a.level || b.weekMins - a.weekMins);
     else list.sort((a, b) => b.weekMins - a.weekMins);
     return list;
-  }, [directory, query, peerSort]);
+  }, [directory, query, peerSort, onlineOnly]);
+
+  async function copyLeaderboard() {
+    const lines = [
+      `StudyPulse Leaderboard (${periodLabel} · ${selectedLabel})`,
+      ...activeBoard.slice(0, 10).map((e) => `#${e.displayRank} ${e.displayName} — ${formatStudyActivity(e.rankSeconds)}`),
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setCopiedBoard(true);
+      window.setTimeout(() => setCopiedBoard(false), 1800);
+    } catch { /* ignore */ }
+  }
 
   async function copyStanding() {
     const rankText = selfEntry ? `#${selfEntry.displayRank}` : 'Unranked';
@@ -233,7 +246,7 @@ export function CompeteView({
             scope === 'friends' ? 'sp-btn-primary' : 'glass-card hover:border-[var(--sp-fg-muted)]'
           }`}
         >
-          {scope === 'friends' ? 'Friends Only' : 'Everyone'}
+          {scope === 'friends' ? `Friends (${friends.length})` : 'Everyone'}
         </button>
       </div>
 
@@ -258,13 +271,24 @@ export function CompeteView({
             </div>
           </div>
           <StudyMetrics activity={myActivity} />
-          <button
-            type="button"
-            onClick={() => void copyStanding()}
-            className="px-2.5 py-1.5 rounded-xl sp-badge text-xs font-bold cursor-pointer shrink-0"
-          >
-            {copiedRank ? 'Copied!' : 'Copy rank'}
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => void copyStanding()}
+              className="px-2.5 py-1.5 rounded-xl sp-badge text-xs font-bold cursor-pointer shrink-0"
+            >
+              {copiedRank ? 'Copied!' : 'Copy rank'}
+            </button>
+            {activeBoard.length > 0 && (
+              <button
+                type="button"
+                onClick={() => void copyLeaderboard()}
+                className="px-2.5 py-1.5 rounded-xl sp-badge text-xs font-bold cursor-pointer shrink-0"
+              >
+                {copiedBoard ? 'Copied!' : 'Copy top 10'}
+              </button>
+            )}
+          </div>
         </div>
         {selfEntry && (
           <p className="text-xs text-slate-300 wrap-anywhere">
@@ -556,6 +580,16 @@ export function CompeteView({
               </button>
             )}
           </div>
+          <button
+            type="button"
+            aria-pressed={onlineOnly}
+            onClick={() => setOnlineOnly((v) => !v)}
+            className={`px-2.5 py-2.5 rounded-xl text-xs font-bold border cursor-pointer ${
+              onlineOnly ? 'sp-tab-active' : 'sp-input'
+            }`}
+          >
+            Online ({directory.filter((d) => d.isOnline).length})
+          </button>
           <select
             aria-label="Sort peers"
             value={peerSort}
@@ -570,9 +604,18 @@ export function CompeteView({
 
         <div className="space-y-2">
           {filteredDirectory.length === 0 ? (
-            <p className="text-xs text-slate-400 text-center py-4">
-              No other study peers found yet. Invite friends to join StudyPulse!
-            </p>
+            <div className="text-xs text-slate-400 text-center py-4 space-y-2">
+              <p>{onlineOnly || query.trim() ? 'No peers match these filters.' : 'No other study peers found yet. Invite friends to join StudyPulse!'}</p>
+              {(onlineOnly || query.trim()) && (
+                <button
+                  type="button"
+                  onClick={() => { setQuery(''); setOnlineOnly(false); setPeerSort('week'); }}
+                  className="px-3 py-1.5 rounded-xl sp-badge text-xs font-bold cursor-pointer"
+                >
+                  Reset peer filters
+                </button>
+              )}
+            </div>
           ) : (
             filteredDirectory.map((peer) => (
               <div

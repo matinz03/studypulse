@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { resolveAccent, type ThemeId } from '../themes';
 import type { SubjectStat } from '../types';
@@ -34,13 +35,51 @@ function sessionCount(count: number) {
 export function SubjectAnalytics({
   breakdown, themeId, period, onChangePeriod, onManageSubjects, hasWeeklyBreakdown, weekLabel, loading,
 }: SubjectAnalyticsProps) {
+  const [sortBy, setSortBy] = useState<'time' | 'name' | 'sessions'>('time');
+  const [expandAll, setExpandAll] = useState(false);
+  const sortedBreakdown = breakdown
+    ? [...breakdown].sort((a, b) => {
+        if (sortBy === 'name') return a.name.localeCompare(b.name);
+        if (sortBy === 'sessions') return (b.sessions ?? 0) - (a.sessions ?? 0);
+        return (b.seconds ?? b.minutes * 60) - (a.seconds ?? a.minutes * 60);
+      })
+    : undefined;
+  const hasExpandable = Boolean(sortedBreakdown?.some((s) => s.subcategories?.some((c) => c.name !== null)));
   return (
     <section className="pt-4 border-t border-[var(--studio-border)] space-y-3" aria-label="Subject breakdown">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-extrabold text-white">Subject breakdown</h3>
-        <button type="button" onClick={onManageSubjects} className="studio-text-button">
-          <SlidersHorizontal size={14} aria-hidden="true" /> Manage subjects
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {sortedBreakdown && sortedBreakdown.length > 1 && (
+            <div className="flex items-center gap-1" role="group" aria-label="Sort subjects">
+              {(['time', 'sessions', 'name'] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={sortBy === k}
+                  onClick={() => setSortBy(k)}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer border ${
+                    sortBy === k ? 'sp-tab-active' : 'sp-badge'
+                  }`}
+                >
+                  {k === 'time' ? 'Time' : k === 'sessions' ? 'Sessions' : 'A–Z'}
+                </button>
+              ))}
+            </div>
+          )}
+          {hasExpandable && (
+            <button
+              type="button"
+              onClick={() => setExpandAll((v) => !v)}
+              className="studio-text-button text-[11px]"
+            >
+              {expandAll ? 'Collapse all' : 'Expand all'}
+            </button>
+          )}
+          <button type="button" onClick={onManageSubjects} className="studio-text-button">
+            <SlidersHorizontal size={14} aria-hidden="true" /> Manage subjects
+          </button>
+        </div>
       </div>
       {hasWeeklyBreakdown && (
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Breakdown period">
@@ -70,8 +109,8 @@ export function SubjectAnalytics({
       ) : breakdown.length === 0 ? (
         <p className="text-xs text-slate-400">No sessions in this period.</p>
       ) : (
-        <div className={`grid grid-cols-1 items-start gap-2 ${breakdown.length > 1 ? 'sm:grid-cols-2' : ''}`}>
-          {breakdown.map((subject) => {
+        <div className={`grid grid-cols-1 items-start gap-2 ${(sortedBreakdown ?? []).length > 1 ? 'sm:grid-cols-2' : ''}`}>
+          {(sortedBreakdown ?? []).map((subject) => {
             const categories = subject.subcategories;
             const expandable = categories?.some((category) => category.name !== null);
             const tint = resolveAccent(subject.color, themeId);
@@ -94,7 +133,7 @@ export function SubjectAnalytics({
             if (!expandable) return <div key={subject.name} className="sp-inset p-3">{total}</div>;
 
             return (
-              <details key={subject.name} className="group sp-inset">
+              <details key={`${subject.name}-${expandAll ? 'open' : 'closed'}`} open={expandAll} className="group sp-inset">
                 <summary className="flex min-h-11 cursor-pointer items-center gap-3 p-3 list-none [&::-webkit-details-marker]:hidden">
                   {total}
                   <ChevronDown size={16} className="shrink-0 text-slate-400 group-open:rotate-180" aria-hidden="true" />

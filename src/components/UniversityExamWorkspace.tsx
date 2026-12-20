@@ -709,7 +709,11 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
         <h3>{isMock ? (attempt.title || 'Course Mock Exam') : label(attempt.mode)}{attempt.finishedAt ? ' results' : ''}</h3>
         <p>{answeredCount} of {attempt.total} answered ({answeredPct}%) · {elapsedQuizText}{avgSecPerQ !== null ? ` (~${avgSecPerQ}s/q)` : ''}
           {isMock && !attempt.finishedAt && (
-            <> · <span className={mockRemainSec <= 120 ? 'vault-timer-warn' : ''}>{mockRemainSec === 0 ? 'Time up' : `${mockRemainText} left`}</span></>
+            <> · <span className={mockRemainSec <= 120 ? 'vault-timer-warn' : ''}>{mockRemainSec === 0 ? 'Time up' : `${mockRemainText} left`}</span>
+              {answeredCount > 0 && mockRemainSec > 0 && attempt.total - answeredCount > 0 && (
+                <> · {mockRemainSec / (attempt.total - answeredCount) >= 90 ? 'Ahead' : mockRemainSec / (attempt.total - answeredCount) >= 45 ? 'On pace' : 'Hurry'}</>
+              )}
+            </>
           )}
           {attempt.finishedAt ? ' · ' + attempt.score + ' / ' + attempt.total : busy ? ' · Saving…' : ' · Saved'}</p>
         {isMock && !attempt.finishedAt && mockRemainSec === 0 && (
@@ -743,6 +747,12 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
           onClick={() => { setMissedOnly(value => !value); setFlaggedOnly(false); setPosition(0); }}>{missedOnly ? 'Show all questions' : 'Review missed (' + missed.length + ')'}</button>}
         {flaggedQuestions.length > 0 && <button type="button" aria-pressed={flaggedOnly}
           onClick={() => { setFlaggedOnly(value => !value); setMissedOnly(false); setPosition(0); }}>{flaggedOnly ? 'Show all' : 'Flagged (' + flaggedQuestions.length + ')'}</button>}
+        {!attempt.finishedAt && !flaggedOnly && !missedOnly && flagged.size > 0 && (
+          <button type="button" onClick={() => {
+            const idx = attempt.questions.findIndex(q => flagged.has(q.id));
+            if (idx >= 0) setPosition(idx);
+          }}>First flagged</button>
+        )}
         {attempt.finishedAt && missed.length > 0 && <button type="button" onClick={exportMissedMarkdown}><Download size={15} /> Export missed (.md)</button>}
         {attempt.finishedAt && <button type="button" onClick={() => window.print()}><Printer size={15} /> Print</button>}
         {attempt.finishedAt && <button type="button" onClick={onOpenCoach}>Plan a review with Coach</button>}

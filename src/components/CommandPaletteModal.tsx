@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, Keyboard, Moon, Palette, Pause, Play, Printer, RotateCcw, Search, Shuffle, Sun, Volume2, X } from 'lucide-react';
+import { ArrowRight, Keyboard, Maximize2, Moon, Palette, Pause, Play, Printer, RotateCcw, Search, Shuffle, Sun, Volume2, X } from 'lucide-react';
 import { ThemeId, UI_THEMES, getThemeMeta } from '../themes';
 import type { SoundPreset } from '../utils/soundEngine';
 
@@ -49,8 +49,24 @@ export function CommandPaletteModal({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
+  const [groupFilter, setGroupFilter] = useState<'All' | 'Actions' | 'Navigation' | 'Sounds' | 'Themes'>('All');
   const [activeIdx, setActiveIdx] = useState(0);
+  const [recentIds, setRecentIds] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('studypulse_cmd_recent') || '[]');
+      return Array.isArray(saved) ? saved.filter((x) => typeof x === 'string').slice(0, 4) : [];
+    } catch { return []; }
+  });
   const currentMeta = getThemeMeta(themeId);
+
+  function rememberAndRun(item: CommandItem) {
+    try {
+      const next = [item.id, ...recentIds.filter((id) => id !== item.id)].slice(0, 4);
+      setRecentIds(next);
+      localStorage.setItem('studypulse_cmd_recent', JSON.stringify(next));
+    } catch { /* ignore */ }
+    item.run();
+  }
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -98,6 +114,17 @@ export function CommandPaletteModal({
         run: () => {
           const pool = UI_THEMES.filter((t) => t.id !== themeId);
           if (pool.length) onSelectTheme(pool[Math.floor(Math.random() * pool.length)].id);
+          onClose();
+        },
+      },
+      {
+        id: 'action-fullscreen',
+        group: 'Actions',
+        label: document.fullscreenElement ? 'Exit Fullscreen' : 'Enter Fullscreen',
+        keywords: 'zen expand focus screen maximize',
+        run: () => {
+          if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
+          else void document.documentElement.requestFullscreen?.().catch(() => {});
           onClose();
         },
       },
@@ -177,29 +204,38 @@ export function CommandPaletteModal({
       })),
     ];
 
+    const filteredByGroup = groupFilter === 'All' ? actions : actions.filter((item) => item.group === groupFilter);
     const q = query.trim().toLowerCase();
-    if (!q) return actions;
-    return actions.filter(
+    if (!q) {
+      if (groupFilter === 'All' && recentIds.length > 0) {
+        const recentSet = new Set(recentIds);
+        const recents = recentIds.map((id) => filteredByGroup.find((i) => i.id === id)).filter(Boolean) as CommandItem[];
+        const rest = filteredByGroup.filter((i) => !recentSet.has(i.id));
+        return [...recents.map((r) => ({ ...r, group: 'Recent', hint: r.hint || 'Recent' })), ...rest];
+      }
+      return filteredByGroup;
+    }
+    return filteredByGroup.filter(
       (item) =>
         item.label.toLowerCase().includes(q) ||
         item.group.toLowerCase().includes(q) ||
         (item.keywords && item.keywords.toLowerCase().includes(q)) ||
         (item.hint && item.hint.toLowerCase().includes(q))
     );
-  }, [query, isRunning, currentMeta, onToggleRun, onResetTimer, onChangeSound, onSelectTab, onSelectTheme, onOpenShortcuts, onClose]);
+  }, [query, groupFilter, recentIds, themeId, isRunning, currentMeta, onToggleRun, onResetTimer, onChangeSound, onSelectTab, onSelectTheme, onOpenShortcuts, onClose]);
 
   const safeIdx = Math.min(activeIdx, Math.max(0, items.length - 1));
 
   function handleKeyDown(event: React.KeyboardEvent) {
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      setActiveIdx((i) => Math.min(items.length - 1, i + 1));
+      if (items.length) setActiveIdx((i) => (i + 1) % items.length);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
-      setActiveIdx((i) => Math.max(0, i - 1));
+      if (items.length) setActiveIdx((i) => (i - 1 + items.length) % items.length);
     } else if (event.key === 'Enter' && items[safeIdx]) {
       event.preventDefault();
-      items[safeIdx].run();
+      rememberAndRun(items[safeIdx]);
     }
   }
 
@@ -247,11 +283,34 @@ export function CommandPaletteModal({
           </button>
         </div>
 
-        <div className="max-h-[55dvh] overflow-y-auto glass-scroll space-y-1 pr-0.5" role="listbox" aria-label="Commands">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Command category">
+          {(['All', 'Actions', 'Navigation', 'Sounds', 'Themes'] as const).map((g) => (
+            <button
+              key={g}
+              type="button"
+              aria-pressed={groupFilter === g}
+              onClick={() => { setGroupFilter(g); setActiveIdx(0); }}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition ${
+                groupFilter === g ? 'sp-tab-active' : 'sp-badge hover:opacity-90'
+              }`}
+            >
+              {g}
+            </button>
+          ))}
+        </div>
+
+        <div className="max-h-[50dvh] overflow-y-auto glass-scroll space-y-1 pr-0.5" role="listbox" aria-label="Commands">
           {items.length === 0 ? (
-            <p className="text-xs text-[var(--sp-fg-muted)] text-center py-6">
-              No commands match &ldquo;{query.trim()}&rdquo;.
-            </p>
+            <div className="text-xs text-[var(--sp-fg-muted)] text-center py-6 space-y-2">
+              <p>No commands match &ldquo;{query.trim()}&rdquo;.</p>
+              <button
+                type="button"
+                onClick={() => { setQuery(''); setGroupFilter('All'); setActiveIdx(0); }}
+                className="px-3 py-1 rounded-full sp-badge text-[11px] font-bold cursor-pointer"
+              >
+                Reset filters
+              </button>
+            </div>
           ) : (
             items.map((item, idx) => {
               const active = idx === safeIdx;
@@ -260,23 +319,25 @@ export function CommandPaletteModal({
                   ? isRunning
                     ? Pause
                     : Play
-                  : item.id === 'action-theme-pair'
-                    ? currentMeta.light
-                      ? Moon
-                      : Sun
-                    : item.id === 'action-shortcuts'
-                      ? Keyboard
-                      : item.id === 'action-random-theme'
-                        ? Shuffle
-                        : item.id === 'action-print'
-                          ? Printer
-                          : item.id === 'action-reset'
-                            ? RotateCcw
-                            : item.group === 'Sounds'
-                              ? Volume2
-                              : item.group === 'Themes'
-                                ? Palette
-                                : ArrowRight;
+                  : item.id === 'action-fullscreen'
+                    ? Maximize2
+                    : item.id === 'action-theme-pair'
+                      ? currentMeta.light
+                        ? Moon
+                        : Sun
+                      : item.id === 'action-shortcuts'
+                        ? Keyboard
+                        : item.id === 'action-random-theme'
+                          ? Shuffle
+                          : item.id === 'action-print'
+                            ? Printer
+                            : item.id === 'action-reset'
+                              ? RotateCcw
+                              : item.group === 'Sounds'
+                                ? Volume2
+                                : item.group === 'Themes'
+                                  ? Palette
+                                  : ArrowRight;
               return (
                 <button
                   key={item.id}
@@ -284,7 +345,7 @@ export function CommandPaletteModal({
                   role="option"
                   aria-selected={active}
                   onMouseEnter={() => setActiveIdx(idx)}
-                  onClick={item.run}
+                  onClick={() => rememberAndRun(item)}
                   className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-left text-xs transition cursor-pointer border ${
                     active ? 'sp-tab-active font-bold' : 'border-transparent hover:bg-[var(--studio-hover)] text-[var(--sp-fg)]'
                   }`}
@@ -306,7 +367,7 @@ export function CommandPaletteModal({
 
         <div className="flex items-center justify-between text-[11px] text-[var(--sp-fg-muted)] pt-1 border-t border-[var(--studio-border)]">
           <span>↑↓ Navigate · Enter Run · Esc Close</span>
-          <span>{UI_THEMES.length} themes</span>
+          <span className="font-mono-num">{items.length} commands</span>
         </div>
       </motion.div>
     </dialog>

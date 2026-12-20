@@ -830,7 +830,13 @@ export function FocusView({
                         spiritSkin={spiritSkin}
                         themeId={themeId}
                       />
-                      <div className="focus-dial-count" data-long={displayedSeconds >= 3600} role="timer">
+                      <div
+                        className="focus-dial-count cursor-pointer select-none"
+                        data-long={displayedSeconds >= 3600}
+                        role="timer"
+                        title="Double-click to start or pause timer"
+                        onDoubleClick={onToggleRun}
+                      >
                         {formatClock(displayedSeconds)}
                       </div>
                       <span className="focus-dial-state">

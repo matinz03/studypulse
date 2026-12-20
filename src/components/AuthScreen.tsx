@@ -23,6 +23,7 @@ export function AuthScreen({ onSuccess, themeId, onOpenThemeModal }: AuthScreenP
   const [themeColor, setThemeColor] = useState('#FAFAFA');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [capsLockOn, setCapsLockOn] = useState(false);
 
   const themeMeta = getThemeMeta(themeId);
 
@@ -102,20 +103,37 @@ export function AuthScreen({ onSuccess, themeId, onOpenThemeModal }: AuthScreenP
           <form onSubmit={handleSubmit} className="studio-form-grid">
             <div>
               <label htmlFor="auth-username">Username</label>
-              <input
-                id="auth-username"
-                name="username"
-                type="text"
-                autoComplete="username"
-                spellCheck={false}
-                required
-                autoCapitalize="none"
-                autoCorrect="off"
-                placeholder="e.g. alex_focus"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl sp-input text-sm transition"
-              />
+              <div className="relative">
+                <input
+                  id="auth-username"
+                  name="username"
+                  type="text"
+                  autoComplete="username"
+                  spellCheck={false}
+                  required
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  placeholder="e.g. alex_focus"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  className="w-full px-3.5 py-2.5 pr-10 rounded-xl sp-input text-sm transition"
+                />
+                {username && (
+                  <button
+                    type="button"
+                    aria-label="Clear username"
+                    onClick={() => setUsername('')}
+                    className="absolute inset-y-0 right-1 my-auto w-8 h-8 rounded-lg grid place-items-center text-[var(--sp-fg-muted)] hover:text-[var(--sp-fg)] cursor-pointer text-sm"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+              {mode === 'register' && username.length > 0 && !/^[a-zA-Z0-9_.-]{3,32}$/.test(username.trim()) && (
+                <p className="mt-1 text-[11px] text-amber-400">
+                  Use 3–32 letters, numbers, underscores, dots, or hyphens.
+                </p>
+              )}
             </div>
 
             <AnimatePresence initial={false}>
@@ -192,6 +210,9 @@ export function AuthScreen({ onSuccess, themeId, onOpenThemeModal }: AuthScreenP
                   placeholder="At least 4 characters"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  onKeyUp={(e) => setCapsLockOn(e.getModifierState('CapsLock'))}
+                  onKeyDown={(e) => setCapsLockOn(e.getModifierState('CapsLock'))}
+                  onBlur={() => setCapsLockOn(false)}
                   className="w-full px-3.5 py-2.5 pr-12 rounded-xl sp-input text-sm transition"
                 />
                 <button
@@ -204,6 +225,11 @@ export function AuthScreen({ onSuccess, themeId, onOpenThemeModal }: AuthScreenP
                   {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
                 </button>
               </div>
+              {capsLockOn && (
+                <p className="mt-1 text-[11px] font-bold text-amber-400" role="status">
+                  Caps Lock is on
+                </p>
+              )}
               {mode === 'register' && password.length > 0 && (() => {
                 const score =
                   (password.length >= 6 ? 1 : 0) +

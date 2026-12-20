@@ -99,11 +99,19 @@ interface StudyFiltersProps {
 export function StudyFilters({
   subjects, subcategories, subject, subcategory, onSubjectChange, onSubcategoryChange,
 }: StudyFiltersProps) {
-  const hasSelection = Boolean(subject || subcategory);
+  const activeCount = (subject ? 1 : 0) + (subcategory ? 1 : 0);
+  const hasSelection = activeCount > 0;
   return (
     <section className="studio-panel grid gap-3 p-3 sm:p-4" aria-label="Study filters">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2"><Filter size={15} aria-hidden="true" /> Study filters</h2>
+        <h2 className="flex items-center gap-2">
+          <Filter size={15} aria-hidden="true" /> Study filters
+          {hasSelection && (
+            <span className="px-2 py-0.5 rounded-full sp-badge text-[10px] font-mono-num font-bold">
+              {activeCount} active
+            </span>
+          )}
+        </h2>
         {hasSelection && (
           <button type="button" className="studio-text-button" onClick={() => { onSubjectChange(''); onSubcategoryChange(''); }}>
             Clear filters
@@ -140,6 +148,7 @@ export function StudyFilters({
 }
 
 export function StudyMetrics({ activity }: { activity: StudyActivity }) {
+  const avgMins = activity.sessions > 0 ? Math.max(1, Math.round(activity.seconds / activity.sessions / 60)) : 0;
   return (
     <dl className="flex flex-wrap items-baseline gap-4 text-xs sm:gap-6" aria-live="polite" aria-atomic="true">
       <div>
@@ -150,6 +159,12 @@ export function StudyMetrics({ activity }: { activity: StudyActivity }) {
         <dt className="text-slate-400">Sessions</dt>
         <dd className="font-mono-num text-base leading-tight font-bold text-white">{activity.sessions}</dd>
       </div>
+      {activity.sessions > 0 && (
+        <div>
+          <dt className="text-slate-400">Avg block</dt>
+          <dd className="font-mono-num text-base leading-tight font-bold text-white">{avgMins}m</dd>
+        </div>
+      )}
     </dl>
   );
 }

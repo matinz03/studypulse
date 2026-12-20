@@ -1846,6 +1846,30 @@ html {
 
 .studio-shell {
   scrollbar-color: var(--studio-border) transparent;
+  scroll-behavior: smooth;
+}
+
+.studio-shell button:focus-visible,
+.studio-shell a:focus-visible,
+.studio-shell input:focus-visible,
+.studio-shell select:focus-visible,
+.studio-shell textarea:focus-visible {
+  outline: 2px solid var(--studio-accent);
+  outline-offset: 2px;
+}
+
+.studio-shell ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.studio-shell ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--studio-border) 85%, var(--sp-fg-muted));
+  border-radius: 999px;
+}
+
+.studio-shell ::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {

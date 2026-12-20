@@ -87,6 +87,11 @@ export function FeedView({
   const [savingPostId, setSavingPostId] = useState<number | null>(null);
   const [feedQuery, setFeedQuery] = useState('');
   const [modeFilter, setModeFilter] = useState<'all' | 'pomodoro' | 'deep' | 'custom' | 'stopwatch'>('all');
+  const [feedSort, setFeedSort] = useState<'newest' | 'longest'>('newest');
+  const [compactFeed, setCompactFeed] = useState(() => {
+    try { return localStorage.getItem('studypulse_feed_compact') === '1'; } catch { return false; }
+  });
+  const [copiedPostId, setCopiedPostId] = useState<number | null>(null);
 
   const themeMeta = getThemeMeta(themeId);
 
@@ -141,7 +146,20 @@ export function FeedView({
       item.displayName.toLowerCase().includes(normalizedFeedQuery) ||
       (item.subcategory || '').toLowerCase().includes(normalizedFeedQuery)
     );
-  });
+  }).sort((a, b) => feedSort === 'longest' ? b.durationSec - a.durationSec : b.createdAt - a.createdAt);
+  const filteredTotalSec = items.reduce((s, i) => s + (i.durationSec || 0), 0);
+  const filteredTotalLabel = filteredTotalSec >= 3600
+    ? `${Math.floor(filteredTotalSec / 3600)}h ${Math.round((filteredTotalSec % 3600) / 60)}m`
+    : `${Math.max(0, Math.round(filteredTotalSec / 60))}m`;
+
+  async function copyPost(item: FeedItem) {
+    const text = `${item.displayName} studied ${item.subjectName} for ${formatDurationBadge(item.durationSec)} (${item.mode})${item.note ? ` — "${item.note}"` : ''}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedPostId(item.id);
+      window.setTimeout(() => setCopiedPostId((curr) => (curr === item.id ? null : curr)), 1500);
+    } catch { /* ignore */ }
+  }
 
   useEffect(() => {
     if (!shouldFetch) return;
@@ -188,10 +206,12 @@ export function FeedView({
     }
   }
 
+  const friendsCount = feed.filter((f) => f.isFriend && f.userId !== currentUserId).length;
+  const mineCount = feed.filter((f) => f.userId === currentUserId).length;
   const filterTabs = [
-    { key: 'all' as const, label: 'Everyone', Icon: Globe },
-    { key: 'friends' as const, label: 'Friends', Icon: Users },
-    { key: 'mine' as const, label: 'Mine', Icon: UserIcon },
+    { key: 'all' as const, label: `Everyone (${feed.length})`, Icon: Globe },
+    { key: 'friends' as const, label: `Friends (${friendsCount})`, Icon: Users },
+    { key: 'mine' as const, label: `Mine (${mineCount})`, Icon: UserIcon },
   ];
 
   return (
@@ -269,6 +289,32 @@ export function FeedView({
             </button>
           ))}
         </div>
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Feed display controls">
+          <button
+            type="button"
+            onClick={() => setFeedSort((s) => (s === 'newest' ? 'longest' : 'newest'))}
+            className="px-2.5 py-1.5 min-h-[34px] rounded-xl text-xs font-bold cursor-pointer border sp-inset text-[var(--sp-fg-soft)]"
+            title="Toggle feed sort order"
+          >
+            Sort: {feedSort === 'newest' ? 'Newest' : 'Longest'}
+          </button>
+          <button
+            type="button"
+            aria-pressed={compactFeed}
+            onClick={() => {
+              setCompactFeed((v) => {
+                const next = !v;
+                try { localStorage.setItem('studypulse_feed_compact', next ? '1' : '0'); } catch { /* ignore */ }
+                return next;
+              });
+            }}
+            className={`px-2.5 py-1.5 min-h-[34px] rounded-xl text-xs font-bold cursor-pointer border ${
+              compactFeed ? 'sp-tab-active' : 'sp-inset text-[var(--sp-fg-soft)]'
+            }`}
+          >
+            {compactFeed ? 'Compact' : 'Detailed'}
+          </button>
+        </div>
       </div>
 
       <section className="studio-panel flex flex-wrap items-center justify-between gap-x-5 gap-y-3 p-3 sm:p-4" aria-label="Your study totals">
@@ -278,7 +324,7 @@ export function FeedView({
         </div>
         <StudyMetrics activity={myActivity} />
         <span className="text-[11px] font-mono-num text-[var(--sp-fg-muted)]">
-          Showing {items.length} {items.length === 1 ? 'post' : 'posts'}
+          Showing {items.length} {items.length === 1 ? 'post' : 'posts'}{items.length > 0 ? ` · ${filteredTotalLabel} total` : ''}
         </span>
       </section>
 
@@ -331,7 +377,7 @@ export function FeedView({
                 layout
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="glass-card rounded-3xl p-4 relative overflow-hidden"
+                className={`glass-card rounded-3xl relative overflow-hidden ${compactFeed ? 'p-3' : 'p-4'}`}
               >
                 {/* Top Subject Accent Bar */}
                 <div
@@ -368,39 +414,50 @@ export function FeedView({
                     </div>
                   </div>
 
-                  {isOwn && onUpdateSession ? (
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => {
-                        if (isEditing) {
-                          setEditingPostId(null);
-                        } else {
-                          setEditingPostId(item.id);
-                          setTopicInput(item.subjectName);
-                          setSubcategoryInput(item.subcategory ?? '');
-                          setTopicColor(item.subjectColor);
-                          setNoteInput(item.note || '');
-                        }
-                      }}
-                      title="Edit session topic and subcategory"
-                      className="shrink-0 min-h-[32px] px-2.5 py-1 rounded-full sp-badge text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer hover:opacity-90"
+                      onClick={() => void copyPost(item)}
+                      title="Copy session summary"
+                      aria-label="Copy session summary"
+                      className="px-2 py-1 min-h-[30px] rounded-full sp-badge text-[10px] font-bold cursor-pointer hover:opacity-90"
                     >
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: postAccent }}
-                      />
-                      <span>{item.subjectName}</span>
-                      <Pencil className="w-3 h-3 opacity-75" />
+                      {copiedPostId === item.id ? 'Copied' : 'Copy'}
                     </button>
-                  ) : (
-                    <span className="shrink-0 px-2.5 py-1 rounded-full sp-badge text-[11px] font-bold inline-flex items-center gap-1.5">
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: postAccent }}
-                      />
-                      <span>{item.subjectName}</span>
-                    </span>
-                  )}
+                    {isOwn && onUpdateSession ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isEditing) {
+                            setEditingPostId(null);
+                          } else {
+                            setEditingPostId(item.id);
+                            setTopicInput(item.subjectName);
+                            setSubcategoryInput(item.subcategory ?? '');
+                            setTopicColor(item.subjectColor);
+                            setNoteInput(item.note || '');
+                          }
+                        }}
+                        title="Edit session topic and subcategory"
+                        className="shrink-0 min-h-[32px] px-2.5 py-1 rounded-full sp-badge text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer hover:opacity-90"
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: postAccent }}
+                        />
+                        <span>{item.subjectName}</span>
+                        <Pencil className="w-3 h-3 opacity-75" />
+                      </button>
+                    ) : (
+                      <span className="shrink-0 px-2.5 py-1 rounded-full sp-badge text-[11px] font-bold inline-flex items-center gap-1.5">
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: postAccent }}
+                        />
+                        <span>{item.subjectName}</span>
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {item.subcategory && !isEditing && (

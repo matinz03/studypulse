@@ -70,6 +70,7 @@ export function UniversityVaultPanel({
   const [examDate, setExamDate] = useState('2027-01-25');
   const [examHours, setExamHours] = useState(40);
   const [noteQuery, setNoteQuery] = useState('');
+  const [noteSort, setNoteSort] = useState<'newest' | 'title' | 'course'>('newest');
   const [editingNoteId, setEditingNoteId] = useState<number | null>(null);
   const [expandedNoteId, setExpandedNoteId] = useState<number | null>(null);
 
@@ -202,7 +203,7 @@ export function UniversityVaultPanel({
             {(
               [
                 ['university-exams', 'University Exams', BookOpen],
-                ['notes', 'Notes & Goals', FileText],
+                ['notes', university.notes.length > 0 ? `Notes & Goals (${university.notes.length})` : 'Notes & Goals', FileText],
               ] as const
             ).map(([k, label, Icon]) => (
               <button
@@ -379,29 +380,48 @@ export function UniversityVaultPanel({
                 </button>
               </form>
 
-              {university.notes.length > 2 && (
-                <div className="relative">
-                  <input
-                    type="search"
-                    value={noteQuery}
-                    onChange={(e) => setNoteQuery(e.target.value)}
-                    placeholder="Search saved notes by title, course, or content..."
-                    aria-label="Search saved notes"
-                    className="w-full px-3 pr-8 py-2 rounded-xl sp-input text-xs"
-                  />
-                  {noteQuery && (
-                    <button
-                      type="button"
-                      aria-label="Clear note search"
-                      onClick={() => setNoteQuery('')}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md sp-badge text-xs font-bold grid place-items-center cursor-pointer"
-                    >
-                      ×
-                    </button>
-                  )}
+              {university.notes.length > 1 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[180px]">
+                    <input
+                      type="search"
+                      value={noteQuery}
+                      onChange={(e) => setNoteQuery(e.target.value)}
+                      placeholder="Search saved notes by title, course, or content..."
+                      aria-label="Search saved notes"
+                      className="w-full px-3 pr-8 py-2 rounded-xl sp-input text-xs"
+                    />
+                    {noteQuery && (
+                      <button
+                        type="button"
+                        aria-label="Clear note search"
+                        onClick={() => setNoteQuery('')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md sp-badge text-xs font-bold grid place-items-center cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                  <select
+                    aria-label="Sort notes"
+                    value={noteSort}
+                    onChange={(e) => setNoteSort(e.target.value as 'newest' | 'title' | 'course')}
+                    className="px-2.5 py-2 rounded-xl sp-input text-xs font-bold"
+                  >
+                    <option value="newest">Newest</option>
+                    <option value="title">A–Z</option>
+                    <option value="course">Course</option>
+                  </select>
                 </div>
               )}
-              {university.notes
+              {[...university.notes]
+                .sort((a, b) =>
+                  noteSort === 'title'
+                    ? a.title.localeCompare(b.title)
+                    : noteSort === 'course'
+                      ? a.subjectName.localeCompare(b.subjectName) || a.title.localeCompare(b.title)
+                      : b.updatedAt - a.updatedAt
+                )
                 .filter((n) => {
                   const q = noteQuery.trim().toLowerCase();
                   return (

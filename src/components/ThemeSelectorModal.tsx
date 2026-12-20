@@ -86,6 +86,9 @@ export function ThemeSelectorModal({ themeId, onSelectTheme, onClose }: ThemeSel
             </div>
             <div>
               <h2>Choose a theme</h2>
+              <p className="text-[11px] text-[var(--sp-fg-muted)]">
+                Active: <strong>{currentMeta.name}</strong> · Showing {visibleThemes.length}/{UI_THEMES.length}
+              </p>
             </div>
           </div>
 
@@ -145,20 +148,39 @@ export function ThemeSelectorModal({ themeId, onSelectTheme, onClose }: ThemeSel
           })}
         </div>
 
-        <input
-          type="search"
-          value={themeQuery}
-          onChange={(e) => setThemeQuery(e.target.value)}
-          placeholder="Search themes by name or style..."
-          aria-label="Search themes"
-          className="w-full px-3 py-2 rounded-xl sp-input text-xs"
-        />
+        <div className="relative">
+          <input
+            type="search"
+            value={themeQuery}
+            onChange={(e) => setThemeQuery(e.target.value)}
+            placeholder="Search themes by name or style..."
+            aria-label="Search themes"
+            className="w-full px-3 py-2 pr-8 rounded-xl sp-input text-xs"
+          />
+          {themeQuery && (
+            <button
+              type="button"
+              onClick={() => setThemeQuery('')}
+              aria-label="Clear theme search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--sp-fg-muted)] hover:text-[var(--sp-fg)] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
 
         {/* Theme Grid */}
         {visibleThemes.length === 0 && (
-          <p className="text-xs text-[var(--sp-fg-muted)] text-center py-6">
-            No themes match &ldquo;{themeQuery.trim()}&rdquo;.
-          </p>
+          <div className="text-xs text-[var(--sp-fg-muted)] text-center py-6 space-y-2">
+            <p>No themes match &ldquo;{themeQuery.trim()}&rdquo;.</p>
+            <button
+              type="button"
+              onClick={() => { setThemeQuery(''); setFilter('all'); }}
+              className="px-3 py-1 rounded-full sp-badge text-[11px] font-bold cursor-pointer"
+            >
+              Reset filters
+            </button>
+          </div>
         )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[60dvh] overflow-y-auto glass-scroll pr-0.5">
           {visibleThemes.map((t) => {

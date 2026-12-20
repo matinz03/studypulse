@@ -209,9 +209,24 @@ export function SessionCompleteModal({
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-              What did you accomplish? (optional)
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-semibold text-slate-300">
+                What did you accomplish? (optional)
+              </label>
+              <span className="font-mono-num text-[10px] text-[var(--sp-fg-muted)]">{note.length}/240</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {['Deep flow', 'Solved hard problem', 'Reviewed notes', 'Need revisit'].map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => setNote((prev) => (prev.trim() ? `${prev.trim()} · ${chip}`.slice(0, 240) : chip))}
+                  className="px-2 py-0.5 rounded-full sp-badge text-[10px] font-bold hover:opacity-90 cursor-pointer"
+                >
+                  + {chip}
+                </button>
+              ))}
+            </div>
             <textarea
               rows={2}
               maxLength={240}

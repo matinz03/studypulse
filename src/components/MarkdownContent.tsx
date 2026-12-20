@@ -1,8 +1,9 @@
 import { Fragment, useState, type ReactNode } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, Download, WrapText } from 'lucide-react';
 
 function CodeBlock({ lang, code }: { lang: string; code: string }) {
   const [copied, setCopied] = useState(false);
+  const [wrapped, setWrapped] = useState(false);
   async function copy() {
     try {
       await navigator.clipboard.writeText(code);
@@ -16,12 +17,25 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
     <div className="vault-md-code-wrap">
       <div className="vault-md-code-head">
         <span className="vault-md-code-lang">{lang || 'code'}</span>
-        <button type="button" className="vault-md-code-copy" onClick={() => void copy()} aria-label="Copy code">
-          {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
-          <span>{copied ? 'Copied' : 'Copy'}</span>
-        </button>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <button
+            type="button"
+            className="vault-md-code-copy"
+            onClick={() => setWrapped((v) => !v)}
+            aria-pressed={wrapped}
+            aria-label="Toggle line wrap"
+            title={wrapped ? 'Disable line wrap' : 'Wrap long lines'}
+          >
+            <WrapText size={13} aria-hidden="true" />
+            <span>{wrapped ? 'Wrapped' : 'Wrap'}</span>
+          </button>
+          <button type="button" className="vault-md-code-copy" onClick={() => void copy()} aria-label="Copy code">
+            {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
+          </button>
+        </div>
       </div>
-      <pre>
+      <pre style={wrapped ? { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } : undefined}>
         <code>{code}</code>
       </pre>
     </div>
@@ -40,26 +54,43 @@ function MarkdownTable({
   keyPrefix: string;
 }) {
   const [copied, setCopied] = useState(false);
-  async function copyCsv() {
+  function buildCsv() {
     const csvCell = (val: string) => {
       const safe = /^[=+\-@\t\r]/.test(val) ? `'${val}` : val;
       return `"${safe.replace(/"/g, '""')}"`;
     };
-    const csv = [headers, ...rows].map((row) => headers.map((_, col) => csvCell(row[col] ?? '')).join(',')).join('\n');
+    return [headers, ...rows].map((row) => headers.map((_, col) => csvCell(row[col] ?? '')).join(',')).join('\n');
+  }
+  async function copyCsv() {
     try {
-      await navigator.clipboard.writeText(csv);
+      await navigator.clipboard.writeText(buildCsv());
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
     } catch { /* ignore */ }
+  }
+  function downloadCsv() {
+    const blob = new Blob([buildCsv()], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `studypulse-table-${rows.length}r.csv`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return (
     <div className="vault-md-table-wrap">
       <div className="vault-md-code-head">
         <span className="vault-md-code-lang">table ({rows.length} rows)</span>
-        <button type="button" className="vault-md-code-copy" onClick={() => void copyCsv()} aria-label="Copy table as CSV">
-          {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
-          <span>{copied ? 'Copied' : 'CSV'}</span>
-        </button>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <button type="button" className="vault-md-code-copy" onClick={downloadCsv} aria-label="Download table as CSV">
+            <Download size={13} aria-hidden="true" />
+            <span>Save</span>
+          </button>
+          <button type="button" className="vault-md-code-copy" onClick={() => void copyCsv()} aria-label="Copy table as CSV">
+            {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+            <span>{copied ? 'Copied' : 'CSV'}</span>
+          </button>
+        </div>
       </div>
       <table className="vault-md-table">
         <thead>
@@ -134,8 +165,10 @@ function renderInline(text: string, keyPrefix: string, baseUrl?: string): ReactN
       const label = token.slice(1, sep);
       const href = resolveHref(token.slice(sep + 2, -1), baseUrl);
       if (href) {
+        let hostTitle = href;
+        try { hostTitle = new URL(href).hostname; } catch { /* keep href */ }
         nodes.push(
-          <a key={key} href={href} target="_blank" rel="noopener noreferrer">
+          <a key={key} href={href} target="_blank" rel="noopener noreferrer" title={`Opens ${hostTitle}`}>
             {renderInline(label, key, baseUrl)}
           </a>
         );

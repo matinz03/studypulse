@@ -32,9 +32,12 @@ export function FloatingTimer({ clock, mode, subject, subcategory, running, star
         event.stopPropagation();
         setExpanded(false);
         opener.current?.focus();
+      } else if (event.key === ' ' && event.target === event.currentTarget) {
+        event.preventDefault();
+        onToggle();
       }
-    }}>
-      <div className="float-timer-pill">
+    }} tabIndex={-1}>
+      <div className="float-timer-pill" onDoubleClick={onFocus} title={`${subject} · ${status} (double-click to open Focus)`}>
         <button ref={opener} type="button" className="float-timer-disclosure" aria-expanded={expanded} aria-controls={panel}
           aria-label={expanded ? 'Collapse timer controls' : 'Expand timer controls'} onClick={() => setExpanded(value => !value)}>
           <span className="float-timer-icon"><Timer size={17} aria-hidden="true" /></span>
