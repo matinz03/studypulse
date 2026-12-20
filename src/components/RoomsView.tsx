@@ -100,6 +100,8 @@ export function RoomsView({
   const [createError, setCreateError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [roomSearch, setRoomSearch] = useState('');
+  const [roomFilter, setRoomFilter] = useState<'all' | 'active' | 'private'>('all');
   const [chatText, setChatText] = useState('');
   const [sendingChat, setSendingChat] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
@@ -439,6 +441,32 @@ export function RoomsView({
         )}
       </AnimatePresence>
 
+      <div className="flex flex-wrap items-center gap-2 mb-2.5">
+        <input
+          type="search"
+          value={roomSearch}
+          onChange={(e) => setRoomSearch(e.target.value)}
+          placeholder="Filter rooms by name or topic..."
+          aria-label="Filter study rooms"
+          className="flex-1 min-w-[160px] px-3 py-2 rounded-xl sp-input text-xs"
+        />
+        <div className="flex items-center gap-1" role="group" aria-label="Room filter">
+          {(['all', 'active', 'private'] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={roomFilter === k}
+              onClick={() => setRoomFilter(k)}
+              className={`px-2.5 py-1.5 min-h-[34px] rounded-xl text-xs font-bold capitalize cursor-pointer border ${
+                roomFilter === k ? 'sp-tab-active' : 'sp-inset text-[var(--sp-fg-soft)]'
+              }`}
+            >
+              {k}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Scrollable / Draggable Room Cards Rail OR Full Wrap Grid */}
       <div
         ref={railRef}
@@ -470,7 +498,24 @@ export function RoomsView({
             : 'flex gap-2.5 overflow-x-auto glass-scroll pb-2 cursor-grab active:cursor-grabbing select-none'
         }
       >
-        {rooms.map((room) => {
+        {rooms.filter((r) => {
+          if (roomFilter === 'active' && r.activeCount === 0) return false;
+          if (roomFilter === 'private' && !r.isPrivate) return false;
+          const q = roomSearch.trim().toLowerCase();
+          return !q || r.name.toLowerCase().includes(q) || (r.topic || '').toLowerCase().includes(q);
+        }).length === 0 && (
+          <p className="text-xs text-[var(--sp-fg-muted)] py-3 text-center w-full">
+            No rooms match this filter.
+          </p>
+        )}
+        {rooms
+          .filter((r) => {
+            if (roomFilter === 'active' && r.activeCount === 0) return false;
+            if (roomFilter === 'private' && !r.isPrivate) return false;
+            const q = roomSearch.trim().toLowerCase();
+            return !q || r.name.toLowerCase().includes(q) || (r.topic || '').toLowerCase().includes(q);
+          })
+          .map((room) => {
           const active = room.id === currentRoom?.id;
           return (
             <motion.div

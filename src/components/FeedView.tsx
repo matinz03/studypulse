@@ -85,6 +85,8 @@ export function FeedView({
   const [topicColor, setTopicColor] = useState<string | undefined>(undefined);
   const [noteInput, setNoteInput] = useState('');
   const [savingPostId, setSavingPostId] = useState<number | null>(null);
+  const [feedQuery, setFeedQuery] = useState('');
+  const [modeFilter, setModeFilter] = useState<'all' | 'pomodoro' | 'deep' | 'custom' | 'stopwatch'>('all');
 
   const themeMeta = getThemeMeta(themeId);
 
@@ -128,7 +130,18 @@ export function FeedView({
   const requestKey = JSON.stringify([filter, subject, subcategory]);
   const matchingResult = shouldFetch && filteredFeed?.key === requestKey ? filteredFeed : undefined;
   const isLoading = shouldFetch && !matchingResult;
-  const items = matchingResult?.items ?? recentMatches;
+  const rawItems = matchingResult?.items ?? recentMatches;
+  const normalizedFeedQuery = feedQuery.trim().toLowerCase();
+  const items = rawItems.filter((item) => {
+    if (modeFilter !== 'all' && item.mode !== modeFilter) return false;
+    if (!normalizedFeedQuery) return true;
+    return (
+      (item.note || '').toLowerCase().includes(normalizedFeedQuery) ||
+      item.subjectName.toLowerCase().includes(normalizedFeedQuery) ||
+      item.displayName.toLowerCase().includes(normalizedFeedQuery) ||
+      (item.subcategory || '').toLowerCase().includes(normalizedFeedQuery)
+    );
+  });
 
   useEffect(() => {
     if (!shouldFetch) return;
@@ -223,6 +236,40 @@ export function FeedView({
         onSubjectChange={changeSubject}
         onSubcategoryChange={setSubcategoryFilter}
       />
+
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          value={feedQuery}
+          onChange={(e) => setFeedQuery(e.target.value)}
+          placeholder="Search notes, subjects, or peers..."
+          aria-label="Search study feed"
+          className="flex-1 min-w-[180px] px-3 py-2 rounded-xl sp-input text-xs"
+        />
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter by timer mode">
+          {(
+            [
+              ['all', 'All'],
+              ['pomodoro', 'Pomo'],
+              ['deep', 'Deep'],
+              ['custom', 'Custom'],
+              ['stopwatch', 'Flow'],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={modeFilter === k}
+              onClick={() => setModeFilter(k)}
+              className={`px-2.5 py-1.5 min-h-[34px] rounded-xl text-xs font-bold cursor-pointer border ${
+                modeFilter === k ? 'sp-tab-active' : 'sp-inset text-[var(--sp-fg-soft)]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <section className="studio-panel flex flex-wrap items-center justify-between gap-x-5 gap-y-3 p-3 sm:p-4" aria-label="Your study totals">
         <div className="min-w-0">

@@ -20,12 +20,14 @@ const SHORTCUT_GROUPS: { title: string; items: { keys: string[]; label: string }
     title: 'Focus Timer',
     items: [
       { keys: ['Space'], label: 'Start or pause timer (on Focus tab)' },
+      { keys: ['Z'], label: 'Toggle Zen distraction-free mode' },
     ],
   },
   {
     title: 'University Exams & Coach',
     items: [
       { keys: ['←', '→'], label: 'Previous / next question' },
+      { keys: ['A–D / 1–4'], label: 'Select answer option' },
       { keys: ['F'], label: 'Flag or unflag current question for review' },
       { keys: ['Ctrl / ⌘', 'Enter'], label: 'Send message to Study Coach' },
     ],

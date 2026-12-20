@@ -34,6 +34,13 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
   const [lectureQuery, setLectureQuery] = useState('');
   const [flagged, setFlagged] = useState<Set<string>>(() => new Set());
   const [flaggedOnly, setFlaggedOnly] = useState(false);
+  const [memoScale, setMemoScale] = useState<'normal' | 'large' | 'xl'>(() => {
+    try {
+      const saved = localStorage.getItem('studypulse_memo_scale');
+      return saved === 'large' || saved === 'xl' ? saved : 'normal';
+    } catch { return 'normal'; }
+  });
+  const [quizNow, setQuizNow] = useState(() => Date.now());
   const path = selected ? vaultUrl + '/lectures/' + selected.course.courseSlug + '/' + selected.lecture.id : '';
   const message = (reason: unknown) => setError(reason instanceof Error ? reason.message : 'Something went wrong. Try again.');
 
@@ -92,8 +99,35 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
     finally { setBusy(false); }
   }
 
+  useEffect(() => {
+    if (!attempt || attempt.finishedAt) return;
+    const id = window.setInterval(() => setQuizNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [attempt]);
+
+  function cycleMemoScale() {
+    setMemoScale(curr => {
+      const next = curr === 'normal' ? 'large' : curr === 'large' ? 'xl' : 'normal';
+      try { localStorage.setItem('studypulse_memo_scale', next); } catch { /* ignore */ }
+      return next;
+    });
+  }
+
   const missed = attempt?.questions.filter(q => q.correctIndex !== undefined &&
     Object.hasOwn(attempt.answers, q.id) && attempt.answers[q.id] !== q.correctIndex) ?? [];
+  const correctTotal = attempt?.finishedAt
+    ? attempt.questions.filter(q => q.correctIndex !== undefined && attempt.answers[q.id] === q.correctIndex).length
+    : 0;
+  const skippedTotal = attempt?.finishedAt
+    ? Math.max(0, attempt.total - Object.keys(attempt.answers).length)
+    : 0;
+  const accuracyPct = attempt?.finishedAt && attempt.total > 0
+    ? Math.round((correctTotal / attempt.total) * 100)
+    : 0;
+  const elapsedQuizSec = attempt
+    ? Math.max(0, Math.floor(((attempt.finishedAt ?? quizNow) - attempt.startedAt) / 1000))
+    : 0;
+  const elapsedQuizText = `${String(Math.floor(elapsedQuizSec / 60)).padStart(2, '0')}:${String(elapsedQuizSec % 60).padStart(2, '0')}`;
   const flaggedQuestions = attempt?.questions.filter(q => flagged.has(q.id)) ?? [];
   const questions = missedOnly ? missed : flaggedOnly ? flaggedQuestions : attempt?.questions ?? [];
   const safePos = Math.min(position, Math.max(0, questions.length - 1));
@@ -160,11 +194,21 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
       else if (event.key.toLowerCase() === 'f' && !event.ctrlKey && !event.metaKey && !event.altKey && question) {
         event.preventDefault();
         toggleFlag(question.id);
+      } else if (question && !busy && !attempt.finishedAt && question.correctIndex === undefined && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const lower = event.key.toLowerCase();
+        const optIdx = ['a', 'b', 'c', 'd'].indexOf(lower) !== -1
+          ? ['a', 'b', 'c', 'd'].indexOf(lower)
+          : ['1', '2', '3', '4'].indexOf(lower);
+        if (optIdx >= 0 && optIdx < question.options.length) {
+          event.preventDefault();
+          const picked = attempt.answers[question.id] === optIdx;
+          void update('answer', question.id, picked ? null : optIdx);
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [attempt, questions.length, question]);
+  }, [attempt, questions.length, question, busy]);
 
   return <section className="vault-section" aria-label="University Exams">
     {error && <div role="alert" className="vault-notice">{error} {!attempt
@@ -213,8 +257,11 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
       <header className="vault-heading"><h3>{selected.lecture.title}</h3><p>{selected.lecture.questionCount} questions</p></header>
       {!details && !error && <p role="status">Loading lecture…</p>}
       {details && <>
-        <button type="button" aria-expanded={memoOpen} onClick={() => setMemoOpen(open => !open)}>{memoOpen ? 'Hide memo' : 'Read lecture memo'}</button>
-        {memoOpen && <div className="vault-memo">
+        <div className="vault-actions">
+          <button type="button" aria-expanded={memoOpen} onClick={() => setMemoOpen(open => !open)}>{memoOpen ? 'Hide memo' : 'Read lecture memo'}</button>
+          {memoOpen && <button type="button" onClick={cycleMemoScale} title="Cycle memo text size">Text: {memoScale === 'normal' ? 'A' : memoScale === 'large' ? 'A+' : 'A++'}</button>}
+        </div>
+        {memoOpen && <div className="vault-memo" data-scale={memoScale}>
           <MarkdownContent text={details.memo || 'The lecture memo is available on University.'} baseUrl="https://university.matinz03.tech" />
           <a href={details.memoUrl} target="_blank" rel="noopener noreferrer">Open University source</a></div>}
         <div className="vault-actions">
@@ -237,8 +284,16 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
       }}><ArrowLeft size={16} /> Lecture</button>
       <header className="vault-heading">
         <h3>{label(attempt.mode)}{attempt.finishedAt ? ' results' : ''}</h3>
-        <p>{answeredCount} of {attempt.total} answered ({answeredPct}%)
+        <p>{answeredCount} of {attempt.total} answered ({answeredPct}%) · {elapsedQuizText}
           {attempt.finishedAt ? ' · ' + attempt.score + ' / ' + attempt.total : ' · Saved to your account'}</p>
+        {attempt.finishedAt && (
+          <div className="vault-score-strip" role="group" aria-label="Results breakdown">
+            <div data-tone="good"><strong>{correctTotal}</strong><small>Correct</small></div>
+            <div data-tone="bad"><strong>{missed.length}</strong><small>Incorrect</small></div>
+            <div><strong>{skippedTotal}</strong><small>Skipped</small></div>
+            <div data-tone="accent"><strong>{accuracyPct}%</strong><small>Accuracy</small></div>
+          </div>
+        )}
         <div
           className="vault-progress"
           role="progressbar"

@@ -138,3 +138,17 @@
 .vault-progress span {
   display:block; height:100%; border-radius:inherit; background:var(--studio-accent); transition:width .25s ease;
 }
+.vault-memo[data-scale=large] { font-size:1.08rem; }
+.vault-memo[data-scale=xl] { font-size:1.2rem; }
+.vault-score-strip {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-top:4px;
+}
+.vault-score-strip > div {
+  padding:8px 10px; border:1px solid var(--studio-border); border-radius:10px;
+  background:var(--studio-raised); text-align:center; display:grid; gap:2px;
+}
+.vault-score-strip strong { font-size:1.05rem; font-variant-numeric:tabular-nums; }
+.vault-score-strip small { font-size:.72rem; color:var(--sp-fg-muted); }
+.vault-score-strip [data-tone=good] strong { color:#10b981; }
+.vault-score-strip [data-tone=bad] strong { color:#f43f5e; }
+.vault-score-strip [data-tone=accent] strong { color:var(--studio-accent); }

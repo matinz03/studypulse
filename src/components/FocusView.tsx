@@ -33,6 +33,9 @@ import {
   SlidersHorizontal,
   Bell,
   BellOff,
+  RotateCcw,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { FocusSpirit, getSpiritStage } from './FocusSpirit';
 import { soundEngine } from '../utils/soundEngine';
@@ -55,6 +58,7 @@ interface FocusViewProps {
   targetSec: number;
   onBoost5m: () => void;
   onFinishSession: () => void;
+  onResetTimer?: () => void;
   subjects: Subject[];
   activeSubject: Subject;
   subcategory: string;
@@ -152,6 +156,7 @@ export function FocusView({
   targetSec,
   onBoost5m,
   onFinishSession,
+  onResetTimer,
   subjects,
   activeSubject,
   subcategory,
@@ -291,9 +296,22 @@ export function FocusView({
   const hiddenSubjectCount = Math.max(0, subjects.length - visibleSubjects.length);
 
   const [sfxMuted, setSfxMuted] = useState(() => soundEngine.isSfxMuted());
+  const [zenMode, setZenMode] = useState(false);
+  const [autoStopSound, setAutoStopSound] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const remainingGoalMins = Math.max(0, dailyGoalMins - todayMins);
   const currentCycle = (pomoCycleCount % 4) + 1;
   const QUICK_PRESETS = [15, 25, 45, 60, 90] as const;
+  const activeSubjectMins = subjectBreakdown?.find(
+    (s) => s.name.toLowerCase() === activeSubject?.name?.toLowerCase()
+  )?.minutes ?? 0;
+  const etaLabel =
+    isRunning && mode !== 'stopwatch' && targetSec > elapsedSec
+      ? `Ends at ${new Date(Date.now() + (targetSec - elapsedSec) * 1000).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        })}`
+      : '';
 
   function toggleSfxMuted() {
     const next = !sfxMuted;
@@ -302,22 +320,69 @@ export function FocusView({
     if (!next) soundEngine.playCompletionChime();
   }
 
+  function handlePrimaryToggle() {
+    if (isRunning && autoStopSound && soundPreset !== 'off') {
+      soundEngine.stop();
+    } else if (!isRunning && autoStopSound && soundPreset !== 'off') {
+      soundEngine.setPreset(soundPreset, soundVolume);
+    }
+    onToggleRun();
+  }
+
+  function handleResetClick() {
+    if (!onResetTimer || elapsedSec === 0) return;
+    if (elapsedSec >= 15 && !confirmReset) {
+      setConfirmReset(true);
+      window.setTimeout(() => setConfirmReset(false), 3000);
+      return;
+    }
+    setConfirmReset(false);
+    if (autoStopSound && soundPreset !== 'off') soundEngine.stop();
+    onResetTimer();
+  }
+
+  React.useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.closest('[role="dialog"]'))) return;
+      if (event.key.toLowerCase() === 'z') {
+        event.preventDefault();
+        setZenMode((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   return (
-    <div className="focus-workspace">
+    <div className={`focus-workspace${zenMode ? ' zen-focus-mode' : ''}`}>
       <section className="studio-panel focus-timer" aria-labelledby="focus-timer-heading">
         <div className="focus-timer-heading">
           <h2 id="focus-timer-heading">Focus timer</h2>
-          <button
-            type="button"
-            onClick={() => {
-              if (!loggingManual) setManualCategoryDraft({ subjectId: activeSubject.id, name: subcategory });
-              setLoggingManual(!loggingManual);
-            }}
-            className="studio-text-button"
-            aria-expanded={loggingManual}
-          >
-            <Clock size={15} aria-hidden="true" /> Log time
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setZenMode((v) => !v)}
+              aria-pressed={zenMode}
+              title={zenMode ? 'Exit Zen mode (Z)' : 'Zen distraction-free mode (Z)'}
+              className="studio-text-button"
+            >
+              {zenMode ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
+              <span className="hidden sm:inline">{zenMode ? 'Exit Zen' : 'Zen'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!loggingManual) setManualCategoryDraft({ subjectId: activeSubject.id, name: subcategory });
+                setLoggingManual(!loggingManual);
+              }}
+              className="studio-text-button"
+              aria-expanded={loggingManual}
+            >
+              <Clock size={15} aria-hidden="true" /> Log time
+            </button>
+          </div>
         </div>
         <div className="focus-goal">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -714,7 +779,7 @@ export function FocusView({
                         {formatClock(displayedSeconds)}
                       </div>
                       <span className="focus-dial-state">
-                        {isRunning ? 'In progress' : elapsedSec > 0 ? 'Paused' : 'Ready to start'}
+                        {isRunning ? (etaLabel || 'In progress') : elapsedSec > 0 ? 'Paused' : 'Ready to start'}
                       </span>
                     </div>
                   </div>
@@ -737,7 +802,7 @@ export function FocusView({
               whileTap={{ scale: 0.94 }}
               whileHover={{ scale: 1.01 }}
               type="button"
-              onClick={onToggleRun}
+              onClick={handlePrimaryToggle}
               className="focus-action-primary"
             >
               {isRunning ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current" />}
@@ -754,6 +819,19 @@ export function FocusView({
               <CheckCircle2 className="w-4 h-4" />
               <span>Finish</span>
             </motion.button>
+
+            {onResetTimer && elapsedSec > 0 && (
+              <motion.button
+                whileTap={{ scale: 0.93 }}
+                type="button"
+                onClick={handleResetClick}
+                title={confirmReset ? 'Click again to reset timer' : 'Reset timer'}
+                className="focus-action-secondary col-span-2"
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{confirmReset ? 'Confirm Reset?' : 'Reset'}</span>
+              </motion.button>
+            )}
           </div>
           <div className="focus-details">
             <h3>Session details</h3>
@@ -769,7 +847,14 @@ export function FocusView({
               onChange={(e) => onChangeFocusTask(e.target.value)}
               className="focus-intention sp-input"
             />
-            <div className="focus-field-label">Subject</div>
+            <div className="focus-field-label flex items-center justify-between gap-2">
+              <span>Subject</span>
+              {activeSubjectMins > 0 && (
+                <span className="font-mono-num text-[11px] font-bold text-[var(--studio-accent)]">
+                  {activeSubjectMins}m logged
+                </span>
+              )}
+            </div>
             {/* Compact Subject Selector Row (Progressive Disclosure for >4 subjects) */}
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Subject">
               {visibleSubjects.map((sub) => {
@@ -1060,6 +1145,19 @@ export function FocusView({
             </span>
             <button
               type="button"
+              onClick={() => setAutoStopSound((v) => !v)}
+              aria-pressed={autoStopSound}
+              aria-label={autoStopSound ? 'Disable audio sync with timer' : 'Sync audio with timer'}
+              title="Automatically pause ambient audio when the timer stops"
+              className={`px-2.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 cursor-pointer border ${
+                autoStopSound ? 'sp-tab-active' : 'sp-inset text-[var(--sp-fg-muted)]'
+              }`}
+            >
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden md:inline">Sync</span>
+            </button>
+            <button
+              type="button"
               onClick={toggleSfxMuted}
               aria-pressed={!sfxMuted}
               title={sfxMuted ? 'Unmute completion chime' : 'Mute completion chime (click to mute)'}
@@ -1261,6 +1359,24 @@ export function FocusView({
                       {task.subjectName} • {task.completedPomos}/{task.targetPomos} 🍅
                       {pinned ? ' • Pinned' : ''}
                     </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const matchedSub = subjects.find(
+                        (s) => s.name.toLowerCase() === task.subjectName.toLowerCase()
+                      );
+                      if (matchedSub && matchedSub.id !== activeSubject.id) onSelectSubject(matchedSub);
+                      onSelectTask(pinned ? null : task);
+                    }}
+                    aria-label={pinned ? 'Unpin task' : `Focus on ${task.title}`}
+                    title={pinned ? 'Unpin from focus' : 'Focus on this task'}
+                    className={`w-9 h-9 flex items-center justify-center rounded-xl cursor-pointer shrink-0 transition ${
+                      pinned ? 'sp-tab-active' : 'sp-badge text-[var(--sp-fg-soft)] hover:text-[var(--sp-fg)]'
+                    }`}
+                  >
+                    <Play className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
 
                   <button

@@ -305,6 +305,20 @@ export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture
           }
         }} placeholder="Explain how OSPF and BGP differ (Ctrl+Enter to send)" /></label>
         <div className="vault-actions"><button type="submit" className="vault-primary" disabled={busy || !prompt.trim()}><Send size={16}/> Send</button>
+          {history.length > 0 && <button type="button" onClick={() => {
+            const md = [
+              `# Study Coach Conversation${lecture ? ' — ' + lecture.title : ''}`,
+              '',
+              ...history.map(m => `## ${m.role === 'user' ? 'You' : 'Study Coach'}\n\n${m.content}\n`),
+            ].join('\n');
+            const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `study-coach-${new Date().toISOString().slice(0, 10)}.md`;
+            a.click();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+          }}>Export (.md)</button>}
           {history.length > 0 && <button type="button" disabled={busy} onClick={() => setHistory([])}>Clear chat</button>}</div>
       </form>
     </>}

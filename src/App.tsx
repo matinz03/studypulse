@@ -21,6 +21,8 @@ import {
   Sun,
   Keyboard,
   Search,
+  ArrowUp,
+  WifiOff,
   Swords,
   Lock,
   BookOpen,
@@ -261,6 +263,25 @@ export function App() {
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  useEffect(() => {
+    const onOnline = () => {
+      setIsOnline(true);
+      pushToast('Back online');
+    };
+    const onOffline = () => setIsOnline(false);
+    const onScroll = () => setShowScrollTop(window.scrollY > 420);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, []);
   const reduceMotion = useReducedMotion();
 
   useEffect(() => {
@@ -1089,6 +1110,19 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [tab, showCompleteModal, showThemeModal, showShortcuts, showCommandPalette, mobileMoreOpen, data, handleToggleRun, setTab]);
+
+  const handleResetTimer = useCallback(() => {
+    androidTimerId.current = undefined;
+    androidControl.current = null;
+    setIsRunning(false);
+    setBonusSec(0);
+    baseElapsedRef.current = 0;
+    startedAtMsRef.current = Date.now();
+    setElapsedSec(0);
+    setPurityPct(100);
+    void syncServerSchedule(false, mode, 0, 0, activeSubject.name, focusTask);
+    pushToast('Timer reset');
+  }, [mode, activeSubject.name, focusTask, syncServerSchedule, pushToast]);
 
   function handleChangeMode(m: TimerMode) {
     if (isRunning) {
@@ -1990,7 +2024,11 @@ export function App() {
                   >
                     <Icon aria-hidden={true} />
                     <span>{item.label}</span>
-                    {key === 'rooms' && data.onlineCount > 0 && <i className="studio-online-dot" aria-hidden="true" />}
+                    {key === 'rooms' && data.onlineCount > 0 && (
+                      <span className="studio-nav-badge" aria-label={`${data.onlineCount} online`}>
+                        {data.onlineCount}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -2184,6 +2222,12 @@ export function App() {
         </header>
 
         <main className="studio-main" id="workspace" tabIndex={-1} data-page={tab}>
+          {!isOnline && (
+            <div className="studio-offline-banner" role="status">
+              <WifiOff size={15} aria-hidden="true" />
+              <span>You are offline — timer progress is saved locally and syncs when you reconnect.</span>
+            </div>
+          )}
           <div className="studio-page-heading">
             <h1>{currentPage.title}</h1>
             {tab === 'focus' && (
@@ -2246,6 +2290,7 @@ export function App() {
                     targetSec={getTargetSec(mode, customMins, bonusSec)}
                     onBoost5m={handleBoost5m}
                     onFinishSession={handleOpenFinish}
+                    onResetTimer={handleResetTimer}
                     subjects={data.subjects}
                     activeSubject={activeSubject}
                     subcategory={subcategory}
@@ -2548,6 +2593,17 @@ export function App() {
         {showShortcuts && <ShortcutsModal onClose={() => setShowShortcuts(false)} />}
       </AnimatePresence>
 
+      {showScrollTop && (
+        <button
+          type="button"
+          className="studio-scroll-top"
+          aria-label="Scroll to top"
+          onClick={() => window.scrollTo({ top: 0, behavior: reduceMotion ? 'instant' : 'smooth' })}
+        >
+          <ArrowUp size={18} aria-hidden="true" />
+        </button>
+      )}
+
       {/* Command Palette Modal */}
       <AnimatePresence>
         {showCommandPalette && (
@@ -2555,6 +2611,8 @@ export function App() {
             themeId={themeId}
             isRunning={isRunning}
             onToggleRun={handleToggleRun}
+            onResetTimer={elapsedSec > 0 ? handleResetTimer : undefined}
+            onChangeSound={handleChangeSound}
             onSelectTab={(next) => setTab(next as TabKey)}
             onSelectTheme={setThemeId}
             onOpenShortcuts={() => setShowShortcuts(true)}

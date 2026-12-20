@@ -507,9 +507,29 @@ export function ProfileView({
                   </div>
                 </div>
                 <div>
-                  <div className="flex justify-between text-[11px] text-slate-400 mb-1">
+                  <div className="flex justify-between items-center text-[11px] text-[var(--sp-fg-muted)] mb-1.5">
                     <span>Daily Study Goal</span>
-                    <span className="font-mono-num text-white font-bold">{dailyGoalMins} mins / day</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        aria-label="Decrease daily goal by 15 minutes"
+                        onClick={() => setDailyGoalMins((v) => Math.max(30, v - 15))}
+                        className="w-6 h-6 rounded-md sp-badge font-mono-num text-xs font-bold cursor-pointer"
+                      >
+                        −
+                      </button>
+                      <span className="font-mono-num text-[var(--sp-fg)] font-bold min-w-[82px] text-center">
+                        {Math.floor(dailyGoalMins / 60)}h {dailyGoalMins % 60}m / day
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Increase daily goal by 15 minutes"
+                        onClick={() => setDailyGoalMins((v) => Math.min(360, v + 15))}
+                        className="w-6 h-6 rounded-md sp-badge font-mono-num text-xs font-bold cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
                   </div>
                   <input
                     type="range"
@@ -651,8 +671,14 @@ export function ProfileView({
               </span>
               <span className="font-mono-num font-extrabold text-white">{goalPct}%</span>
             </div>
-            <div className="font-mono-num text-xs font-bold text-white truncate my-0.5">
+            <div className="font-mono-num text-xs font-bold text-[var(--sp-fg)] truncate my-0.5">
               {user.todayMins}m / {user.dailyGoalMins}m
+              {user.todayMins >= user.dailyGoalMins ? ' ✓' : ''}
+            </div>
+            <div className="text-[10px] font-mono-num text-[var(--sp-fg-muted)] mb-1">
+              {user.todayMins >= user.dailyGoalMins
+                ? 'Daily target reached!'
+                : `${user.dailyGoalMins - user.todayMins}m remaining today`}
             </div>
             <div className="h-1.5 rounded-full bg-[var(--studio-border)] overflow-hidden">
               <motion.div

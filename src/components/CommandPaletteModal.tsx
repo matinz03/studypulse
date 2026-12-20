@@ -1,7 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, Keyboard, Moon, Palette, Pause, Play, Search, Sun, X } from 'lucide-react';
+import { ArrowRight, Keyboard, Moon, Palette, Pause, Play, RotateCcw, Search, Sun, Volume2, X } from 'lucide-react';
 import { ThemeId, UI_THEMES, getThemeMeta } from '../themes';
+import type { SoundPreset } from '../utils/soundEngine';
 
 export interface CommandItem {
   id: string;
@@ -16,6 +17,8 @@ interface CommandPaletteModalProps {
   themeId: ThemeId;
   isRunning: boolean;
   onToggleRun: () => void;
+  onResetTimer?: () => void;
+  onChangeSound?: (preset: SoundPreset) => void;
   onSelectTab: (tab: string) => void;
   onSelectTheme: (id: ThemeId) => void;
   onOpenShortcuts: () => void;
@@ -36,6 +39,8 @@ export function CommandPaletteModal({
   themeId,
   isRunning,
   onToggleRun,
+  onResetTimer,
+  onChangeSound,
   onSelectTab,
   onSelectTheme,
   onOpenShortcuts,
@@ -107,6 +112,37 @@ export function CommandPaletteModal({
           onClose();
         },
       })),
+      ...(onResetTimer
+        ? [{
+            id: 'action-reset',
+            group: 'Actions',
+            label: 'Reset Focus Timer',
+            keywords: 'restart clear stop zero',
+            run: () => {
+              onResetTimer();
+              onClose();
+            },
+          }]
+        : []),
+      ...(onChangeSound
+        ? ([
+            ['off', 'Silent'],
+            ['rain', 'Rain'],
+            ['brown', 'Brown Noise'],
+            ['cafe', 'Café Ambience'],
+            ['fire', 'Fireplace'],
+            ['library', 'Quiet Library'],
+          ] as [SoundPreset, string][]).map(([preset, label]) => ({
+            id: `sound-${preset}`,
+            group: 'Sounds',
+            label: `Soundscape: ${label}`,
+            keywords: 'audio noise focus music ambient',
+            run: () => {
+              onChangeSound(preset);
+              onClose();
+            },
+          }))
+        : []),
       ...UI_THEMES.map((t) => ({
         id: `theme-${t.id}`,
         group: 'Themes',
@@ -129,7 +165,7 @@ export function CommandPaletteModal({
         (item.keywords && item.keywords.toLowerCase().includes(q)) ||
         (item.hint && item.hint.toLowerCase().includes(q))
     );
-  }, [query, isRunning, currentMeta, onToggleRun, onSelectTab, onSelectTheme, onOpenShortcuts, onClose]);
+  }, [query, isRunning, currentMeta, onToggleRun, onResetTimer, onChangeSound, onSelectTab, onSelectTheme, onOpenShortcuts, onClose]);
 
   const safeIdx = Math.min(activeIdx, Math.max(0, items.length - 1));
 
@@ -209,9 +245,13 @@ export function CommandPaletteModal({
                       : Sun
                     : item.id === 'action-shortcuts'
                       ? Keyboard
-                      : item.group === 'Themes'
-                        ? Palette
-                        : ArrowRight;
+                      : item.id === 'action-reset'
+                        ? RotateCcw
+                        : item.group === 'Sounds'
+                          ? Volume2
+                          : item.group === 'Themes'
+                            ? Palette
+                            : ArrowRight;
               return (
                 <button
                   key={item.id}
