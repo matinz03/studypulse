@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { CalendarDays, Check, Copy, Send } from 'lucide-react';
+import { BookmarkPlus, CalendarDays, Check, Copy, Send } from 'lucide-react';
 import { ExamPhotoImport } from './ExamPhotoImport';
 import { ExamCallWorkspace } from './ExamCallWorkspace';
 import { MarkdownContent } from './MarkdownContent';
@@ -84,13 +84,16 @@ function buildSlots(agenda: Agenda, first: string, time: string, minutes: number
   return blocks;
 }
 
-export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture, onOpenVault, onExamDatesImported }: {
+export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture, onOpenVault, onExamDatesImported, onSaveNote, planSubject, onPlanSubjectConsumed }: {
   apiFetch: VaultFetch;
   active: boolean;
   lecture?: LectureContext;
   onClearLecture: () => void;
   onOpenVault: () => void;
   onExamDatesImported: () => Promise<void>;
+  onSaveNote?: (payload: { subjectName: string; title: string; contentMd: string }) => Promise<void>;
+  planSubject?: string;
+  onPlanSubjectConsumed?: () => void;
 }) {
   const [agenda, setAgenda] = useState<Agenda>();
   const [view, setView] = useState<'chat' | 'plan' | 'calls'>('chat');
@@ -99,6 +102,8 @@ export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture
   const [partial, setPartial] = useState('');
   const [prompt, setPrompt] = useState('');
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const [savedIdx, setSavedIdx] = useState<number | null>(null);
+  const lastDraftRef = useRef<string | undefined>(undefined);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -137,6 +142,20 @@ export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture
       draftHeading.current?.focus();
     }
   }, [view, draft]);
+  useEffect(() => {
+    if (lecture?.promptDraft && lecture.promptDraft !== lastDraftRef.current) {
+      lastDraftRef.current = lecture.promptDraft;
+      setView('chat');
+      setPrompt(lecture.promptDraft);
+    }
+  }, [lecture?.promptDraft]);
+  useEffect(() => {
+    if (planSubject) {
+      setView('plan');
+      setSubject(planSubject);
+      onPlanSubjectConsumed?.();
+    }
+  }, [planSubject, onPlanSubjectConsumed]);
   useEffect(() => () => request.current?.abort(), []);
 
   async function send(event: FormEvent) {
@@ -287,16 +306,34 @@ export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture
             )}
           </strong>
           {item.role === 'assistant' && (
-            <button type="button" aria-label="Copy assistant response" onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(item.content);
-                setCopiedIdx(index);
-                window.setTimeout(() => setCopiedIdx(current => (current === index ? null : current)), 1600);
-              } catch { /* ignore clipboard errors */ }
-            }}>
-              {copiedIdx === index ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
-              <span>{copiedIdx === index ? 'Copied' : 'Copy'}</span>
-            </button>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              {onSaveNote && (
+                <button type="button" aria-label="Save response to notes" onClick={async () => {
+                  try {
+                    await onSaveNote({
+                      subjectName: (lecture?.course || subject || 'Study Coach').slice(0, 60),
+                      title: (lecture?.title ? `Coach: ${lecture.title}` : 'Study Coach Note').slice(0, 120),
+                      contentMd: item.content.slice(0, 4000),
+                    });
+                    setSavedIdx(index);
+                    window.setTimeout(() => setSavedIdx(current => (current === index ? null : current)), 1800);
+                  } catch (reason) { showError(reason); }
+                }}>
+                  {savedIdx === index ? <Check size={13} aria-hidden="true" /> : <BookmarkPlus size={13} aria-hidden="true" />}
+                  <span>{savedIdx === index ? 'Saved' : 'Save'}</span>
+                </button>
+              )}
+              <button type="button" aria-label="Copy assistant response" onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(item.content);
+                  setCopiedIdx(index);
+                  window.setTimeout(() => setCopiedIdx(current => (current === index ? null : current)), 1600);
+                } catch { /* ignore clipboard errors */ }
+              }}>
+                {copiedIdx === index ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                <span>{copiedIdx === index ? 'Copied' : 'Copy'}</span>
+              </button>
+            </div>
           )}
         </div>
         {item.role === 'assistant' ? <MarkdownContent text={item.content} baseUrl={university} /> : <p>{item.content}</p>}

@@ -239,6 +239,7 @@ export function App() {
   const [tab, setCurrentTab] = useState<TabKey>(studyRoute);
   const [studyPages, setStudyPages] = useState(() => ({ vault: studyRoute() === 'vault', coach: studyRoute() === 'coach' }));
   const [lectureContext, setLectureContext] = useState<LectureContext>();
+  const [coachPlanSubject, setCoachPlanSubject] = useState<string>();
   const setTab = useCallback((next: TabKey) => {
     const study = next === 'vault' || next === 'coach';
     if (study) setStudyPages(current => current[next] ? current : { ...current, [next]: true });
@@ -2259,6 +2260,10 @@ export function App() {
                       onSaveNote={handleSaveStudyNote} onDeleteNote={handleDeleteStudyNote} onSaveExamGoal={handleSaveExamGoal}
                       onLectureContext={setLectureContext}
                       onOpenCoach={() => setTab('coach')}
+                      onPlanWeakSpots={(courseName) => {
+                        setCoachPlanSubject(courseName);
+                        setTab('coach');
+                      }}
                       onFocusLecture={({ course, title }) => {
                         const matched = data.subjects.find(
                           (s) => s.name.toLowerCase() === course.toLowerCase()
@@ -2279,7 +2284,10 @@ export function App() {
                   {studyPages.coach && <div hidden={tab !== 'coach'}>
                     <UniversityStudyCoach apiFetch={apiFetch} active={tab === 'coach'}
                       lecture={lectureContext} onClearLecture={() => setLectureContext(undefined)}
-                      onOpenVault={() => setTab('vault')} onExamDatesImported={refreshBootstrap} />
+                      onOpenVault={() => setTab('vault')} onExamDatesImported={refreshBootstrap}
+                      onSaveNote={handleSaveStudyNote}
+                      planSubject={coachPlanSubject}
+                      onPlanSubjectConsumed={() => setCoachPlanSubject(undefined)} />
                   </div>}
                 </Suspense>
               )}

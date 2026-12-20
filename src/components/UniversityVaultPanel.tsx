@@ -22,6 +22,7 @@ interface UniversityVaultPanelProps {
   onLectureContext: (lecture: LectureContext) => void;
   onOpenCoach: () => void;
   onFocusLecture?: (lecture: LectureContext) => void;
+  onPlanWeakSpots?: (courseName: string) => void;
   subjectBreakdown: SubjectStat[];
   onSyncSubjects: () => Promise<void>;
   onSaveNote: (payload: {
@@ -46,6 +47,7 @@ export function UniversityVaultPanel({
   onLectureContext,
   onOpenCoach,
   onFocusLecture,
+  onPlanWeakSpots,
   subjectBreakdown,
   onSyncSubjects,
   onSaveNote,
@@ -217,8 +219,21 @@ export function UniversityVaultPanel({
               </button>
             ))}
           </div>
-          {subTab === 'university-exams' && <UniversityExamWorkspace apiFetch={apiFetch}
-            onLectureContext={onLectureContext} onOpenCoach={onOpenCoach} onFocusLecture={onFocusLecture} />}
+          {subTab === 'university-exams' && (
+            <UniversityExamWorkspace
+              apiFetch={apiFetch}
+              onLectureContext={onLectureContext}
+              onOpenCoach={onOpenCoach}
+              onFocusLecture={onFocusLecture}
+              onSaveNote={onSaveNote}
+              onPlanWeakSpots={onPlanWeakSpots}
+              onOpenNote={(noteId) => {
+                setSubTab('notes');
+                setExpandedNoteId(noteId);
+              }}
+              examGoals={university.examGoals}
+            />
+          )}
 
           {subTab === 'notes' && (
             <div className="space-y-4">
