@@ -305,6 +305,9 @@ export function UniversityStudyCoach({ apiFetch, active, lecture, onClearLecture
           }
         }} placeholder="Explain how OSPF and BGP differ (Ctrl+Enter to send)" /></label>
         <div className="vault-actions"><button type="submit" className="vault-primary" disabled={busy || !prompt.trim()}><Send size={16}/> Send</button>
+          <span className="vault-muted" style={{ fontSize: '.78rem', marginLeft: 'auto', alignSelf: 'center', fontVariantNumeric: 'tabular-nums' }}>
+            {prompt.trim() ? prompt.trim().split(/\s+/).length : 0} words · {prompt.length}/4000
+          </span>
           {history.length > 0 && <button type="button" onClick={() => {
             const md = [
               `# Study Coach Conversation${lecture ? ' — ' + lecture.title : ''}`,

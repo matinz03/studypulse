@@ -465,6 +465,18 @@ export function RoomsView({
             </button>
           ))}
         </div>
+        {rooms.some((r) => r.activeCount > 0) && (
+          <button
+            type="button"
+            onClick={() => {
+              const busiest = [...rooms].sort((a, b) => b.activeCount - a.activeCount)[0];
+              if (busiest) handleRoomCardSelect(busiest);
+            }}
+            className="px-2.5 py-1.5 min-h-[34px] rounded-xl sp-badge text-xs font-bold cursor-pointer shrink-0"
+          >
+            Most active
+          </button>
+        )}
       </div>
 
       {/* Scrollable / Draggable Room Cards Rail OR Full Wrap Grid */}
@@ -904,22 +916,29 @@ export function RoomsView({
                   {chatError && (
                     <p className="text-[10px] font-bold px-2.5 py-1 rounded-xl sp-warning-pill">{chatError}</p>
                   )}
-                  <form onSubmit={submitChat} className="flex gap-1.5">
-                    <input
-                      type="text"
-                      maxLength={220}
-                      placeholder="Share a goal or break check-in..."
-                      value={chatText}
-                      onChange={(e) => setChatText(e.target.value)}
-                      className="flex-1 px-3 py-1.5 rounded-xl sp-input text-xs"
-                    />
-                    <button
-                      type="submit"
-                      disabled={sendingChat || !chatText.trim()}
-                      className="px-3 py-1.5 rounded-xl sp-btn-primary text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-45"
-                    >
-                      <Send className="w-3 h-3" /> Send
-                    </button>
+                  <form onSubmit={submitChat} className="space-y-1">
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        maxLength={240}
+                        placeholder="Share a goal or break check-in..."
+                        value={chatText}
+                        onChange={(e) => setChatText(e.target.value)}
+                        className="flex-1 px-3 py-1.5 rounded-xl sp-input text-xs"
+                      />
+                      <button
+                        type="submit"
+                        disabled={sendingChat || !chatText.trim()}
+                        className="px-3 py-1.5 rounded-xl sp-btn-primary text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-45"
+                      >
+                        <Send className="w-3 h-3" /> Send
+                      </button>
+                    </div>
+                    {chatText.length > 0 && (
+                      <div className="text-right font-mono-num text-[10px] text-[var(--sp-fg-muted)]">
+                        {chatText.length}/240
+                      </div>
+                    )}
                   </form>
                 </div>
               )}

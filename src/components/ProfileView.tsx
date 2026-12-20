@@ -146,6 +146,7 @@ export function ProfileView({
   const [secBusy, setSecBusy] = useState(false);
 
   const [heatRange, setHeatRange] = useState<'90' | '365'>('90');
+  const [copiedSummary, setCopiedSummary] = useState(false);
   const [section, setSection] = useState<MeSection>('all');
   const [logScope, setLogScope] = useState<'today' | 'all'>(() => (todayTimeline.length > 0 ? 'today' : 'all'));
   const [editingLogId, setEditingLogId] = useState<number | null>(null);
@@ -281,6 +282,19 @@ export function ProfileView({
     a.download = filename;
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function copyWeeklySummary() {
+    const topSubjects = subjectBreakdown
+      .slice(0, 3)
+      .map((s) => `${s.name}: ${s.minutes}m`)
+      .join(', ');
+    const text = `StudyPulse Summary (@${user.username}) · Today: ${user.todayMins}m/${user.dailyGoalMins}m · Week: ${user.weekMins}m (${weekDeltaPct >= 0 ? '+' : ''}${weekDeltaPct}% vs last week) · Streak: ${user.streakDays}d${topSubjects ? ` · Top: ${topSubjects}` : ''}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedSummary(true);
+      window.setTimeout(() => setCopiedSummary(false), 1800);
+    } catch { /* ignore */ }
   }
 
   function exportCsv() {
@@ -1014,6 +1028,13 @@ export function ProfileView({
                 className="px-2.5 py-1 rounded-xl sp-btn-primary text-[10px] font-extrabold flex items-center gap-1 cursor-pointer"
               >
                 <Download className="w-3 h-3" /> Receipt PNG
+              </button>
+              <button
+                type="button"
+                onClick={() => void copyWeeklySummary()}
+                className="px-2.5 py-1 rounded-xl sp-badge text-[10px] font-bold cursor-pointer hover:opacity-90"
+              >
+                {copiedSummary ? 'Copied!' : 'Copy Summary'}
               </button>
               <button
                 type="button"

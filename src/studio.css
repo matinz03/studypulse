@@ -1804,6 +1804,40 @@ html {
   grid-column: 1 / -1;
 }
 
+.studio-shell button:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+@media print {
+  .studio-sidebar,
+  .studio-topbar,
+  .studio-scroll-top,
+  .studio-toasts,
+  .studio-offline-banner,
+  .float-timer,
+  .study-page-nav,
+  .vault-q-jump {
+    display: none !important;
+  }
+
+  .studio-shell,
+  .studio-workspace,
+  .studio-main,
+  .studio-panel {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  .vault-memo {
+    color: #111827 !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .studio-shell *,
   .studio-auth *,

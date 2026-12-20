@@ -63,6 +63,7 @@ export function UniversityVaultPanel({
   const [examSubject, setExamSubject] = useState('Computer Architectures');
   const [examDate, setExamDate] = useState('2027-01-25');
   const [examHours, setExamHours] = useState(40);
+  const [noteQuery, setNoteQuery] = useState('');
 
   async function handleSync() {
     if (syncingCourses) return;
@@ -296,7 +297,28 @@ export function UniversityVaultPanel({
                 </button>
               </form>
 
-              {university.notes.slice(0, 3).map((n) => (
+              {university.notes.length > 2 && (
+                <input
+                  type="search"
+                  value={noteQuery}
+                  onChange={(e) => setNoteQuery(e.target.value)}
+                  placeholder="Search saved notes by title, course, or content..."
+                  aria-label="Search saved notes"
+                  className="w-full px-3 py-2 rounded-xl sp-input text-xs"
+                />
+              )}
+              {university.notes
+                .filter((n) => {
+                  const q = noteQuery.trim().toLowerCase();
+                  return (
+                    !q ||
+                    n.title.toLowerCase().includes(q) ||
+                    n.subjectName.toLowerCase().includes(q) ||
+                    n.contentMd.toLowerCase().includes(q)
+                  );
+                })
+                .slice(0, noteQuery.trim() ? 20 : 6)
+                .map((n) => (
                 <div key={n.id} className="p-3.5 rounded-2xl sp-inset border border-[var(--studio-border)] space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-[var(--sp-fg)] truncate">{n.title}</span>

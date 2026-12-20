@@ -47,6 +47,8 @@ export function StorePanel({
   const [lastDrop, setLastDrop] = useState<GameItem | null>(null);
   const [equippingDrop, setEquippingDrop] = useState(false);
   const [elapsedSinceFetch, setElapsedSinceFetch] = useState(0);
+  const [storeQuery, setStoreQuery] = useState('');
+  const [affordableOnly, setAffordableOnly] = useState(false);
 
   useEffect(() => {
     setElapsedSinceFetch(0);
@@ -63,7 +65,11 @@ export function StorePanel({
     { key: 'permanent', label: 'Permanent', count: shop.sections.permanent.length },
   ];
 
-  const items: ShopItem[] = shop.sections[tier] || [];
+  const items: ShopItem[] = (shop.sections[tier] || []).filter((item) => {
+    if (affordableOnly && !item.unlocked && user.coins < item.price) return false;
+    const q = storeQuery.trim().toLowerCase();
+    return !q || item.name.toLowerCase().includes(q) || item.desc.toLowerCase().includes(q);
+  });
   const resetSeconds =
     tier === 'daily'
       ? shop.resetsInSec.daily - elapsedSinceFetch
@@ -250,7 +256,32 @@ export function StorePanel({
         )}
       </AnimatePresence>
 
+      {/* Item Search & Affordable Filter */}
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          value={storeQuery}
+          onChange={(e) => setStoreQuery(e.target.value)}
+          placeholder="Search shop items..."
+          aria-label="Search shop items"
+          className="flex-1 min-w-[140px] px-3 py-1.5 rounded-xl sp-input text-xs"
+        />
+        <button
+          type="button"
+          aria-pressed={affordableOnly}
+          onClick={() => setAffordableOnly((v) => !v)}
+          className={`px-2.5 py-1.5 min-h-[34px] rounded-xl text-xs font-bold cursor-pointer border ${
+            affordableOnly ? 'sp-tab-active' : 'sp-inset text-[var(--sp-fg-soft)]'
+          }`}
+        >
+          Can afford
+        </button>
+      </div>
+
       {/* Item Cards */}
+      {items.length === 0 && (
+        <p className="text-xs text-[var(--sp-fg-muted)] text-center py-4">No items match this filter.</p>
+      )}
       <div className={compact ? 'grid grid-cols-1 sm:grid-cols-2 gap-2' : 'space-y-2'}>
         {items.map((item) => {
           const rar = RARITY_STYLES[item.rarity] || RARITY_STYLES.common;

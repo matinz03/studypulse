@@ -286,19 +286,33 @@ export function FeedView({
       {isLoading ? (
         <p className="studio-panel p-4 text-sm text-slate-400" role="status">Loading posts…</p>
       ) : items.length === 0 ? (
-        <div className="glass-card rounded-3xl p-8 text-center space-y-2">
+        <div className="glass-card rounded-3xl p-8 text-center space-y-2.5">
           <p className="text-sm font-extrabold text-white">
-            {subject || subcategory ? 'No posts match these filters' : filter === 'friends'
+            {subject || subcategory || feedQuery.trim() || modeFilter !== 'all' ? 'No posts match these filters' : filter === 'friends'
               ? 'No friend study logs yet'
               : filter === 'mine'
                 ? 'You have not shared any logs yet'
                 : 'No study sessions shared yet'}
           </p>
           <p className="text-xs text-slate-400">
-            {subject || subcategory ? 'Choose another subject or subcategory to see more posts.' : filter === 'friends'
+            {subject || subcategory || feedQuery.trim() || modeFilter !== 'all' ? 'Try adjusting or clearing your filters to see more posts.' : filter === 'friends'
               ? 'Add peers in Compete to see their focus logs here.'
               : 'Share a completed study session to see it here.'}
           </p>
+          {(subject || subcategory || feedQuery.trim() || modeFilter !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setSubjectFilter('');
+                setSubcategoryFilter('');
+                setFeedQuery('');
+                setModeFilter('all');
+              }}
+              className="px-3.5 py-2 rounded-xl sp-badge text-xs font-bold cursor-pointer"
+            >
+              Clear all filters
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">

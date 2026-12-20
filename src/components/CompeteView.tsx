@@ -54,6 +54,8 @@ export function CompeteView({
   const [query, setQuery] = useState('');
   const [selectedRivalId, setSelectedRivalId] = useState<number | null>(null);
   const [nudgedId, setNudgedId] = useState<number | null>(null);
+  const [peerSort, setPeerSort] = useState<'week' | 'streak' | 'level'>('week');
+  const [copiedRank, setCopiedRank] = useState(false);
 
   const friends = useMemo(() => directory.filter((d) => d.isFriend), [directory]);
 
@@ -129,11 +131,26 @@ export function CompeteView({
 
   const filteredDirectory = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return directory;
-    return directory.filter(
-      (d) => d.username.toLowerCase().includes(q) || d.displayName.toLowerCase().includes(q)
-    );
-  }, [directory, query]);
+    const list = q
+      ? directory.filter(
+          (d) => d.username.toLowerCase().includes(q) || d.displayName.toLowerCase().includes(q)
+        )
+      : [...directory];
+    if (peerSort === 'streak') list.sort((a, b) => b.streakDays - a.streakDays || b.weekMins - a.weekMins);
+    else if (peerSort === 'level') list.sort((a, b) => b.level - a.level || b.weekMins - a.weekMins);
+    else list.sort((a, b) => b.weekMins - a.weekMins);
+    return list;
+  }, [directory, query, peerSort]);
+
+  async function copyStanding() {
+    const rankText = selfEntry ? `#${selfEntry.displayRank}` : 'Unranked';
+    const summary = `StudyPulse (${periodLabel}) · ${rankText} · ${formatStudyActivity(myActivity.seconds)} across ${myActivity.sessions} sessions · ${user.streakDays}d streak`;
+    try {
+      await navigator.clipboard.writeText(summary);
+      setCopiedRank(true);
+      window.setTimeout(() => setCopiedRank(false), 1800);
+    } catch { /* ignore */ }
+  }
 
   async function handleNudge(id: number) {
     setNudgedId(id);
@@ -241,6 +258,13 @@ export function CompeteView({
             </div>
           </div>
           <StudyMetrics activity={myActivity} />
+          <button
+            type="button"
+            onClick={() => void copyStanding()}
+            className="px-2.5 py-1.5 rounded-xl sp-badge text-xs font-bold cursor-pointer shrink-0"
+          >
+            {copiedRank ? 'Copied!' : 'Copy rank'}
+          </button>
         </div>
         {selfEntry && (
           <p className="text-xs text-slate-300 wrap-anywhere">
@@ -500,15 +524,27 @@ export function CompeteView({
           <span className="text-xs text-slate-400">{friends.length} allies</span>
         </div>
 
-        <div className="relative">
-          <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Find peers by name or @username..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-2.5 rounded-xl sp-input text-xs"
-          />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[160px]">
+            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Find peers by name or @username..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="w-full pl-9 pr-3 py-2.5 rounded-xl sp-input text-xs"
+            />
+          </div>
+          <select
+            aria-label="Sort peers"
+            value={peerSort}
+            onChange={(e) => setPeerSort(e.target.value as 'week' | 'streak' | 'level')}
+            className="px-2.5 py-2.5 rounded-xl sp-input text-xs font-bold"
+          >
+            <option value="week">Sort: Week</option>
+            <option value="streak">Sort: Streak</option>
+            <option value="level">Sort: Level</option>
+          </select>
         </div>
 
         <div className="space-y-2">

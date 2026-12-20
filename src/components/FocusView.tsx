@@ -299,6 +299,17 @@ export function FocusView({
   const [zenMode, setZenMode] = useState(false);
   const [autoStopSound, setAutoStopSound] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [taskFilter, setTaskFilter] = useState<'all' | 'open' | 'done'>('all');
+  const [taskSearch, setTaskSearch] = useState('');
+  const [savedSoundBeforeMute, setSavedSoundBeforeMute] = useState<SoundPreset | null>(null);
+  const doneTaskCount = tasks.filter((t) => t.done).length;
+  const filteredTasks = tasks.filter((t) => {
+    if (taskFilter === 'open' && t.done) return false;
+    if (taskFilter === 'done' && !t.done) return false;
+    const q = taskSearch.trim().toLowerCase();
+    return !q || t.title.toLowerCase().includes(q) || t.subjectName.toLowerCase().includes(q);
+  });
+  const INTENTION_TEMPLATES = ['Read chapter', 'Solve past exams', 'Review notes', 'Write summary'] as const;
   const remainingGoalMins = Math.max(0, dailyGoalMins - todayMins);
   const currentCycle = (pomoCycleCount % 4) + 1;
   const QUICK_PRESETS = [15, 25, 45, 60, 90] as const;
@@ -455,7 +466,14 @@ export function FocusView({
             </div>
           </div>
 
-          <progress className="focus-progress" max={100} value={goalPct} aria-label="Daily study goal" />
+          <div className="relative">
+            <progress className="focus-progress w-full" max={100} value={goalPct} aria-label="Daily study goal" />
+            <div className="pointer-events-none absolute inset-0 flex justify-evenly" aria-hidden="true">
+              <span className="h-full w-px bg-[var(--studio-bg)] opacity-55" />
+              <span className="h-full w-px bg-[var(--studio-bg)] opacity-55" />
+              <span className="h-full w-px bg-[var(--studio-bg)] opacity-55" />
+            </div>
+          </div>
         </div>
 
         {/* Collapsible Manual Offline Session Drawer */}
@@ -482,6 +500,20 @@ export function FocusView({
                 onChange={(e) => setManualMins(Number(e.target.value))}
                 className="w-full accent-current"
               />
+              <div className="flex flex-wrap gap-1.5">
+                {[15, 25, 45, 60, 90].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setManualMins(m)}
+                    className={`px-2.5 py-1 rounded-full font-mono-num text-xs font-bold cursor-pointer border ${
+                      manualMins === m ? 'sp-tab-active' : 'sp-badge'
+                    }`}
+                  >
+                    {m}m
+                  </button>
+                ))}
+              </div>
               <SubcategoryInput
                 value={manualSubcategory}
                 options={subcategoryOptions}
@@ -847,6 +879,20 @@ export function FocusView({
               onChange={(e) => onChangeFocusTask(e.target.value)}
               className="focus-intention sp-input"
             />
+            {!focusTask.trim() && (
+              <div className="flex flex-wrap gap-1.5 pt-1" role="group" aria-label="Intention templates">
+                {INTENTION_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl}
+                    type="button"
+                    onClick={() => onChangeFocusTask(tpl)}
+                    className="px-2.5 py-1 rounded-full sp-badge text-[11px] font-semibold cursor-pointer hover:opacity-90"
+                  >
+                    + {tpl}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="focus-field-label flex items-center justify-between gap-2">
               <span>Subject</span>
               {activeSubjectMins > 0 && (
@@ -1130,6 +1176,22 @@ export function FocusView({
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (soundPreset !== 'off') {
+                  setSavedSoundBeforeMute(soundPreset);
+                  onChangeSound('off');
+                } else {
+                  onChangeSound(savedSoundBeforeMute || 'rain');
+                }
+              }}
+              aria-label={soundPreset === 'off' ? 'Restore ambient sound' : 'Mute ambient sound'}
+              title={soundPreset === 'off' ? 'Unmute ambient sound' : 'Mute ambient sound'}
+              className="w-8 h-8 rounded-full sp-badge grid place-items-center cursor-pointer shrink-0"
+            >
+              {soundPreset === 'off' ? <VolumeX className="w-3.5 h-3.5" aria-hidden="true" /> : <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />}
+            </button>
             <input
               type="range"
               min={0.05}
@@ -1268,15 +1330,56 @@ export function FocusView({
               <ListTodo className="w-4 h-4 opacity-80" aria-hidden="true" />
               Study Task Queue · {pendingTaskCount} open
             </h2>
-            <button
-              type="button"
-              onClick={() => setAddingTask((v) => !v)}
-              className="px-3 py-1.5 min-h-[36px] rounded-full sp-badge text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-            >
-              {addingTask ? <X className="w-3.5 h-3.5" aria-hidden="true" /> : <Plus className="w-3.5 h-3.5" aria-hidden="true" />}
-              <span>{addingTask ? 'Close' : 'Add Task'}</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              {doneTaskCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    tasks.filter((t) => t.done).forEach((t) => void onDeleteTask(t.id));
+                  }}
+                  className="px-2.5 py-1.5 min-h-[36px] rounded-full sp-inset border border-[var(--studio-border)] text-xs font-bold text-[var(--sp-fg-muted)] hover:text-rose-500 cursor-pointer"
+                >
+                  Clear done ({doneTaskCount})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setAddingTask((v) => !v)}
+                className="px-3 py-1.5 min-h-[36px] rounded-full sp-badge text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                {addingTask ? <X className="w-3.5 h-3.5" aria-hidden="true" /> : <Plus className="w-3.5 h-3.5" aria-hidden="true" />}
+                <span>{addingTask ? 'Close' : 'Add Task'}</span>
+              </button>
+            </div>
           </div>
+
+          {tasks.length > 2 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="search"
+                value={taskSearch}
+                onChange={(e) => setTaskSearch(e.target.value)}
+                placeholder="Filter tasks..."
+                aria-label="Filter study tasks"
+                className="flex-1 min-w-[140px] px-3 py-1.5 rounded-xl sp-input text-xs"
+              />
+              <div className="flex items-center gap-1" role="group" aria-label="Task status filter">
+                {(['all', 'open', 'done'] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    aria-pressed={taskFilter === f}
+                    onClick={() => setTaskFilter(f)}
+                    className={`px-2.5 py-1 rounded-xl text-xs font-bold capitalize cursor-pointer border ${
+                      taskFilter === f ? 'sp-tab-active' : 'sp-inset text-[var(--sp-fg-soft)]'
+                    }`}
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <AnimatePresence>
             {addingTask && (
@@ -1323,7 +1426,12 @@ export function FocusView({
           </AnimatePresence>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {tasks.slice(0, 6).map((task) => {
+            {filteredTasks.length === 0 && tasks.length > 0 && (
+              <p className="text-xs text-[var(--sp-fg-muted)] sm:col-span-2 py-2 text-center">
+                No tasks match this filter.
+              </p>
+            )}
+            {filteredTasks.slice(0, 12).map((task) => {
               const pinned = activeTaskId === task.id;
               return (
                 <div

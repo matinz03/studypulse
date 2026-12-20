@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, ClipboardCheck, Download, Flag, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Check, ClipboardCheck, Copy, Download, Flag, Search, X } from 'lucide-react';
 import { MarkdownContent } from './MarkdownContent';
 
 export type VaultFetch = (url: string, init?: RequestInit, raw?: boolean) => Promise<any>;
@@ -41,6 +41,7 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
     } catch { return 'normal'; }
   });
   const [quizNow, setQuizNow] = useState(() => Date.now());
+  const [copiedMemo, setCopiedMemo] = useState(false);
   const path = selected ? vaultUrl + '/lectures/' + selected.course.courseSlug + '/' + selected.lecture.id : '';
   const message = (reason: unknown) => setError(reason instanceof Error ? reason.message : 'Something went wrong. Try again.');
 
@@ -128,6 +129,21 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
     ? Math.max(0, Math.floor(((attempt.finishedAt ?? quizNow) - attempt.startedAt) / 1000))
     : 0;
   const elapsedQuizText = `${String(Math.floor(elapsedQuizSec / 60)).padStart(2, '0')}:${String(elapsedQuizSec % 60).padStart(2, '0')}`;
+  const nextUnansweredIdx = attempt && !attempt.finishedAt && !missedOnly && !flaggedOnly
+    ? attempt.questions.findIndex((q, idx) => idx > safePos && !Object.hasOwn(attempt.answers, q.id))
+    : -1;
+  const fallbackUnansweredIdx = attempt && !attempt.finishedAt && !missedOnly && !flaggedOnly && nextUnansweredIdx === -1
+    ? attempt.questions.findIndex(q => !Object.hasOwn(attempt.answers, q.id))
+    : nextUnansweredIdx;
+
+  async function copyMemo() {
+    if (!details?.memo) return;
+    try {
+      await navigator.clipboard.writeText(details.memo);
+      setCopiedMemo(true);
+      window.setTimeout(() => setCopiedMemo(false), 1800);
+    } catch { /* ignore */ }
+  }
   const flaggedQuestions = attempt?.questions.filter(q => flagged.has(q.id)) ?? [];
   const questions = missedOnly ? missed : flaggedOnly ? flaggedQuestions : attempt?.questions ?? [];
   const safePos = Math.min(position, Math.max(0, questions.length - 1));
@@ -175,6 +191,7 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   const answeredCount = attempt ? Object.keys(attempt.answers).length : 0;
+  const avgSecPerQ = attempt && answeredCount > 0 ? Math.round(elapsedQuizSec / answeredCount) : null;
   const answeredPct = attempt && attempt.total > 0 ? Math.round((answeredCount / attempt.total) * 100) : 0;
   const normalizedQuery = lectureQuery.trim().toLowerCase();
   const filteredCourses = courses?.map(course => ({
@@ -260,6 +277,7 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
         <div className="vault-actions">
           <button type="button" aria-expanded={memoOpen} onClick={() => setMemoOpen(open => !open)}>{memoOpen ? 'Hide memo' : 'Read lecture memo'}</button>
           {memoOpen && <button type="button" onClick={cycleMemoScale} title="Cycle memo text size">Text: {memoScale === 'normal' ? 'A' : memoScale === 'large' ? 'A+' : 'A++'}</button>}
+          {memoOpen && details.memo && <button type="button" onClick={() => void copyMemo()}>{copiedMemo ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />} {copiedMemo ? 'Copied' : 'Copy memo'}</button>}
         </div>
         {memoOpen && <div className="vault-memo" data-scale={memoScale}>
           <MarkdownContent text={details.memo || 'The lecture memo is available on University.'} baseUrl="https://university.matinz03.tech" />
@@ -284,8 +302,8 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
       }}><ArrowLeft size={16} /> Lecture</button>
       <header className="vault-heading">
         <h3>{label(attempt.mode)}{attempt.finishedAt ? ' results' : ''}</h3>
-        <p>{answeredCount} of {attempt.total} answered ({answeredPct}%) · {elapsedQuizText}
-          {attempt.finishedAt ? ' · ' + attempt.score + ' / ' + attempt.total : ' · Saved to your account'}</p>
+        <p>{answeredCount} of {attempt.total} answered ({answeredPct}%) · {elapsedQuizText}{avgSecPerQ !== null ? ` (~${avgSecPerQ}s/q)` : ''}
+          {attempt.finishedAt ? ' · ' + attempt.score + ' / ' + attempt.total : busy ? ' · Saving…' : ' · Saved'}</p>
         {attempt.finishedAt && (
           <div className="vault-score-strip" role="group" aria-label="Results breakdown">
             <div data-tone="good"><strong>{correctTotal}</strong><small>Correct</small></div>
@@ -354,6 +372,11 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
       <div className="vault-actions">
         <button type="button" disabled={safePos === 0 || busy} onClick={() => setPosition(Math.max(0, safePos - 1))}><ArrowLeft size={15} /> Previous</button>
         <button type="button" disabled={safePos + 1 >= questions.length || busy} onClick={() => setPosition(Math.min(questions.length - 1, safePos + 1))}>Next <ArrowRight size={15} /></button>
+        {!attempt.finishedAt && fallbackUnansweredIdx >= 0 && fallbackUnansweredIdx !== safePos && (
+          <button type="button" disabled={busy} onClick={() => setPosition(fallbackUnansweredIdx)}>
+            Next unanswered (#{fallbackUnansweredIdx + 1})
+          </button>
+        )}
         {!attempt.finishedAt && <button type="button" className="vault-primary" disabled={busy}
           onClick={() => setConfirmSubmit(true)}><ClipboardCheck size={16} /> Submit {label(attempt.mode)}</button>}
       </div>
