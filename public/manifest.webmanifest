@@ -1,6 +1,9 @@
 {
+  "id": "/",
   "name": "StudyPulse — Focus Studio & Study Space",
   "short_name": "StudyPulse",
+  "description": "Live social study rooms, focus timer, streaks, spaced-repetition exams, and AI study coach.",
+  "categories": ["education", "productivity"],
   "start_url": "/",
   "display": "standalone",
   "background_color": "#101411",
@@ -12,5 +15,11 @@
       "type": "image/svg+xml",
       "purpose": "any maskable"
     }
+  ],
+  "shortcuts": [
+    { "name": "Focus Timer", "short_name": "Focus", "url": "/?tab=focus" },
+    { "name": "University Vault", "short_name": "Vault", "url": "/?tab=vault" },
+    { "name": "Study Coach", "short_name": "Coach", "url": "/?tab=coach" },
+    { "name": "Study Rooms", "short_name": "Rooms", "url": "/?tab=rooms" }
   ]
 }

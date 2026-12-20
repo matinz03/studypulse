@@ -188,3 +188,8 @@
 }
 .vault-search-hit:hover { border-color:var(--studio-accent); }
 .vault-search-hit small { color:var(--sp-fg-muted); font-size:.74rem; }
+.vault-section button { touch-action: manipulation; }
+@media print {
+  .vault-search-bar, .vault-search-results, .vault-actions, .vault-back, .vault-q-jump, .vault-mock-panel { display: none !important; }
+  .vault-memo, .vault-question { border-color: #d1d5db !important; box-shadow: none !important; }
+}

@@ -561,7 +561,7 @@ export function CompeteView({
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex-1 min-w-[160px]">
-            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[var(--sp-fg-muted)] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
             <input
               type="text"
               placeholder="Find peers by name or @username..."
@@ -637,7 +637,7 @@ export function CompeteView({
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-white truncate">
                       {peer.displayName}{' '}
-                      <span className="text-[10px] font-normal text-slate-500">@{peer.username}</span>
+                      <span className="text-[11px] font-normal text-[var(--sp-fg-muted)]">@{peer.username}</span>
                     </div>
                     <div className="text-[11px] text-slate-400 truncate">
                       🔥 {peer.streakDays}d streak • {formatMinsShort(peer.weekMins)} this week

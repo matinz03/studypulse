@@ -1849,6 +1849,16 @@ html {
   scroll-behavior: smooth;
 }
 
+.studio-shell button,
+.studio-auth button,
+.studio-shell a {
+  touch-action: manipulation;
+}
+
+.studio-shell dialog {
+  overscroll-behavior: contain;
+}
+
 .studio-shell button:focus-visible,
 .studio-shell a:focus-visible,
 .studio-shell input:focus-visible,

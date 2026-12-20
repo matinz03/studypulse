@@ -53,7 +53,7 @@ export function StorePanel({
   useEffect(() => {
     setElapsedSinceFetch(0);
     const id = window.setInterval(() => {
-      setElapsedSinceFetch((t) => t + 30);
+      if (!document.hidden) setElapsedSinceFetch((t) => t + 30);
     }, 30_000);
     return () => window.clearInterval(id);
   }, [shop.periodKeys.daily, shop.periodKeys.weekly, shop.periodKeys.monthly]);
@@ -161,7 +161,7 @@ export function StorePanel({
               }`}
             >
               <span className="truncate">{t.label}</span>
-              <span className="hidden sm:inline font-mono-num text-[9px] opacity-70">({t.count})</span>
+              <span className="hidden sm:inline font-mono-num text-[10px] opacity-75">({t.count})</span>
             </button>
           );
         })}
@@ -369,12 +369,12 @@ export function StorePanel({
                   item.equipped
                     ? 'sp-badge opacity-75 cursor-default'
                     : soldOut
-                      ? 'sp-inset text-slate-500 opacity-50 cursor-not-allowed'
+                      ? 'sp-inset text-[var(--sp-fg-muted)] opacity-60 cursor-not-allowed'
                       : item.unlocked
                         ? 'sp-tab-active'
                         : canAfford
                           ? 'sp-btn-primary'
-                          : 'sp-inset text-slate-500 opacity-50 cursor-not-allowed'
+                          : 'sp-inset text-[var(--sp-fg-muted)] opacity-60 cursor-not-allowed'
                 }`}
               >
                 {buyingKey === item.key ? (
@@ -390,7 +390,7 @@ export function StorePanel({
                 ) : (
                   <span className="flex items-center gap-1 font-mono-num">
                     {item.origPrice && item.origPrice > item.price && (
-                      <span className="line-through opacity-55 text-[9px]">{item.origPrice}</span>
+                      <span className="line-through opacity-65 text-[10px]">{item.origPrice}</span>
                     )}
                     <span>🪙 {item.price}</span>
                   </span>

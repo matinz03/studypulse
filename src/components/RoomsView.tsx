@@ -165,6 +165,10 @@ export function RoomsView({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (manageRoom && !manageBusy) { setManageRoom(null); return; }
+        if (unlockModalRoom && !unlockBusy) { setUnlockModalRoom(null); return; }
+      }
       const target = e.target as HTMLElement | null;
       if (target && /INPUT|TEXTAREA|SELECT/.test(target.tagName)) return;
       if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -174,7 +178,7 @@ export function RoomsView({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [manageRoom, manageBusy, unlockModalRoom, unlockBusy]);
   const railRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ down: boolean; startX: number; scrollLeft: number; dragged: boolean }>({
     down: false,
@@ -186,7 +190,9 @@ export function RoomsView({
   const themeMeta = getThemeMeta(themeId);
 
   useEffect(() => {
-    const t = window.setInterval(() => setNowMs(Date.now()), 1000);
+    const t = window.setInterval(() => {
+      if (!document.hidden) setNowMs(Date.now());
+    }, 1000);
     return () => window.clearInterval(t);
   }, []);
 
@@ -1109,7 +1115,7 @@ export function RoomsView({
                     </span>
                   </div>
                   {(currentRoom.messages || []).length > 0 && (
-                    <div className="max-h-28 overflow-y-auto space-y-1 pr-1">
+                    <div className="max-h-28 overflow-y-auto space-y-1 pr-1" role="log" aria-live="polite" aria-label="Room lounge messages">
                       {(currentRoom.messages || []).slice(-6).map((m) => {
                         const minsAgo = Math.max(0, Math.floor((nowMs - m.createdAt) / 60_000));
                         const age = minsAgo < 1 ? 'now' : minsAgo < 60 ? `${minsAgo}m` : `${Math.floor(minsAgo / 60)}h`;
@@ -1238,7 +1244,7 @@ export function RoomsView({
                 exit={{ opacity: 0, scale: 0.96, y: 10 }}
                 onClick={(e) => e.stopPropagation()}
                 onSubmit={submitManage}
-                className="glass-card w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl p-5 space-y-4"
+                className="glass-card w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain rounded-3xl p-5 space-y-4"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">

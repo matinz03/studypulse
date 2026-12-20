@@ -258,14 +258,26 @@ export function FeedView({
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          value={feedQuery}
-          onChange={(e) => setFeedQuery(e.target.value)}
-          placeholder="Search notes, subjects, or peers..."
-          aria-label="Search study feed"
-          className="flex-1 min-w-[180px] px-3 py-2 rounded-xl sp-input text-xs"
-        />
+        <div className="relative flex-1 min-w-[180px]">
+          <input
+            type="search"
+            value={feedQuery}
+            onChange={(e) => setFeedQuery(e.target.value)}
+            placeholder="Search notes, subjects, or peers..."
+            aria-label="Search study feed"
+            className="w-full px-3 pr-8 py-2 rounded-xl sp-input text-xs"
+          />
+          {feedQuery && (
+            <button
+              type="button"
+              aria-label="Clear feed search"
+              onClick={() => setFeedQuery('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--sp-fg-muted)] hover:text-[var(--sp-fg)] cursor-pointer text-sm"
+            >
+              ×
+            </button>
+          )}
+        </div>
         <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter by timer mode">
           {(
             [

@@ -81,8 +81,14 @@ if (!AUTH_SECRET) {
 const VAPID_FILE = path.join(DATA_DIR, '.vapid_keys.json');
 let vapidKeys;
 if (fs.existsSync(VAPID_FILE)) {
-  vapidKeys = JSON.parse(fs.readFileSync(VAPID_FILE, 'utf8'));
-} else {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(VAPID_FILE, 'utf8'));
+    if (parsed?.publicKey && parsed?.privateKey) vapidKeys = parsed;
+  } catch {
+    vapidKeys = undefined;
+  }
+}
+if (!vapidKeys) {
   vapidKeys = webpush.generateVAPIDKeys();
   fs.writeFileSync(VAPID_FILE, JSON.stringify(vapidKeys, null, 2), { mode: 0o600 });
 }
@@ -180,8 +186,10 @@ function signToken(payload, scope = '') {
 }
 
 function verifyToken(token, scope = '') {
-  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
-  const [data, sig] = token.split('.');
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [data, sig] = parts;
   if (!data || !sig || !/^[\w-]+$/.test(sig)) return null;
   const expected = crypto.createHmac('sha256', AUTH_SECRET).update(scope + data).digest('base64url');
   if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
@@ -235,6 +243,8 @@ app.use((req, res, next) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('X-DNS-Prefetch-Control', 'off');
   next();
 });
 app.use(express.json({ limit: '1mb' }));
@@ -623,7 +633,7 @@ app.post('/api/auth/login', authRateLimit, (req, res) => {
   res.json({ token, user: sanitizeUser(user) });
 });
 
-app.post('/api/auth/change-password', authMiddleware, (req, res) => {
+app.post('/api/auth/change-password', authMiddleware, authRateLimit, (req, res) => {
   const currentPassword = String(req.body?.currentPassword || '');
   const newPassword = String(req.body?.newPassword || '');
   if (!verifyPassword(currentPassword, req.user.password_hash)) {
@@ -642,7 +652,7 @@ app.post('/api/auth/change-password', authMiddleware, (req, res) => {
   res.json({ ok: true, token });
 });
 
-app.post('/api/auth/logout-all', authMiddleware, (req, res) => {
+app.post('/api/auth/logout-all', authMiddleware, authRateLimit, (req, res) => {
   const nextVersion = (req.user.token_version || 1) + 1;
   db.prepare('UPDATE users SET token_version = ? WHERE id = ?').run(nextVersion, req.user.id);
   const token = signToken({ uid: req.user.id, username: req.user.username, tv: nextVersion, exp: Date.now() + 30 * 86400_000 });
@@ -1577,6 +1587,8 @@ app.post('/api/subjects', authMiddleware, (req, res) => {
   const color = /^#[0-9a-fA-F]{6}$/.test(req.body?.color || '') ? req.body.color : '#FAFAFA';
   const icon = String(req.body?.icon || '📘').slice(0, 8);
   if (!name) return res.status(400).json({ error: 'Subject name is required' });
+  const subCount = db.prepare('SELECT COUNT(*) AS c FROM subjects WHERE user_id = ?').get(req.user.id).c;
+  if (subCount >= 50) return res.status(400).json({ error: 'Maximum of 50 subjects reached' });
 
   const maxSort = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM subjects WHERE user_id = ?').get(req.user.id).m;
   const info = db.prepare('INSERT INTO subjects (user_id, name, color, icon, sort_order) VALUES (?, ?, ?, ?, ?)').run(
@@ -1682,6 +1694,8 @@ app.post('/api/tasks', authMiddleware, (req, res) => {
   const subjectName = String(req.body?.subjectName || 'Focus').trim().slice(0, 40);
   const targetPomos = clampInt(req.body?.targetPomos, 1, 1, 8);
   if (!title) return res.status(400).json({ error: 'Task title is required' });
+  const taskCount = db.prepare('SELECT COUNT(*) AS c FROM study_tasks WHERE user_id = ?').get(req.user.id).c;
+  if (taskCount >= 200) return res.status(400).json({ error: 'Task list full (200 max) — clear done tasks first' });
   const now = Date.now();
   const info = db.prepare(
     'INSERT INTO study_tasks (user_id, title, subject_name, target_pomos, completed_pomos, done, rewarded, created_at) VALUES (?, ?, ?, ?, 0, 0, 0, ?)'
@@ -1715,12 +1729,18 @@ app.patch('/api/tasks/:id', authMiddleware, (req, res) => {
   let bonusCoins = 0;
   let nextRewarded = row.rewarded;
   if (nextDone === 1 && !row.rewarded) {
-    bonusXp = 15;
-    bonusCoins = 3;
-    nextRewarded = 1;
-    db.prepare('UPDATE users SET xp = xp + ?, coins = coins + ? WHERE id = ?').run(bonusXp, bonusCoins, req.user.id);
-    ensureGameProfile(db, req.user.id);
-    db.prepare('UPDATE game_profiles SET energy = MIN(99, energy + 1), shards = shards + 8, updated_at = ? WHERE user_id = ?').run(Date.now(), req.user.id);
+    const claimTx = db.transaction(() => {
+      const claim = db.prepare('UPDATE study_tasks SET rewarded = 1 WHERE id = ? AND user_id = ? AND rewarded = 0').run(id, req.user.id);
+      if (claim.changes > 0) {
+        bonusXp = 15;
+        bonusCoins = 3;
+        nextRewarded = 1;
+        db.prepare('UPDATE users SET xp = xp + ?, coins = coins + ? WHERE id = ?').run(bonusXp, bonusCoins, req.user.id);
+        ensureGameProfile(db, req.user.id);
+        db.prepare('UPDATE game_profiles SET energy = MIN(99, energy + 1), shards = shards + 8, updated_at = ? WHERE user_id = ?').run(Date.now(), req.user.id);
+      }
+    });
+    claimTx();
   }
 
   db.prepare('UPDATE study_tasks SET title = ?, done = ?, completed_pomos = ?, rewarded = ? WHERE id = ? AND user_id = ?').run(
@@ -3045,7 +3065,12 @@ wss.on('connection', (ws) => {
       const safeColor = /^#[0-9a-fA-F]{3,8}$/.test(rawColor) ? rawColor : u.theme_color;
       const rawElapsed = Number(msg.elapsedSec);
       const safeElapsed = Number.isFinite(rawElapsed) && rawElapsed >= 0 ? Math.min(86400, Math.round(rawElapsed)) : 0;
-      const safeRoomId = Number.isInteger(Number(msg.roomId)) && Number(msg.roomId) > 0 ? Number(msg.roomId) : 1;
+      const reqRoomId = Number.isInteger(Number(msg.roomId)) && Number(msg.roomId) > 0 ? Number(msg.roomId) : 0;
+      const roomRow = reqRoomId ? db.prepare('SELECT id, is_private, created_by FROM study_rooms WHERE id = ?').get(reqRoomId) : null;
+      const canEnterRoom = roomRow && (!roomRow.is_private || roomRow.created_by === u.id ||
+        Boolean(db.prepare('SELECT 1 FROM room_members WHERE room_id = ? AND user_id = ?').get(roomRow.id, u.id)));
+      const fallbackPublic = db.prepare('SELECT id FROM study_rooms WHERE is_private = 0 ORDER BY id ASC LIMIT 1').get();
+      const safeRoomId = canEnterRoom ? roomRow.id : (fallbackPublic?.id || 1);
       livePresence.set(ws.userId, {
         userId: u.id,
         username: u.username,
@@ -3067,11 +3092,17 @@ wss.on('connection', (ws) => {
       if (ws.lastReactionAt && now - ws.lastReactionAt < 350) return;
       ws.lastReactionAt = now;
       const u = ws.userMeta;
-      const safeRoomId = Number.isInteger(Number(msg.roomId)) && Number(msg.roomId) > 0 ? Number(msg.roomId) : 1;
+      const reqRoomId = Number.isInteger(Number(msg.roomId)) && Number(msg.roomId) > 0 ? Number(msg.roomId) : 0;
+      const roomRow = reqRoomId ? db.prepare('SELECT id, is_private, created_by FROM study_rooms WHERE id = ?').get(reqRoomId) : null;
+      if (!roomRow) return;
+      if (roomRow.is_private && roomRow.created_by !== ws.userId) {
+        const isMember = db.prepare('SELECT 1 FROM room_members WHERE room_id = ? AND user_id = ?').get(roomRow.id, ws.userId);
+        if (!isMember) return;
+      }
       broadcast({
         type: 'room_reaction',
         id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
-        roomId: safeRoomId,
+        roomId: roomRow.id,
         emoji: String(msg.emoji || '🔥').slice(0, 8),
         username: u?.username || 'peer',
         displayName: u?.display_name || 'Peer',
@@ -3087,6 +3118,18 @@ wss.on('connection', (ws) => {
       broadcastPresence();
     }
   });
+});
+
+app.use((err, _req, res, _next) => {
+  if (err?.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Invalid JSON request body.' });
+  }
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'Request payload is too large.' });
+  }
+  if (!res.headersSent) {
+    res.status(500).json({ error: 'Internal server error.' });
+  }
 });
 
 server.listen(PORT, '0.0.0.0', () => {

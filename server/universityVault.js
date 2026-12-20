@@ -15,27 +15,42 @@ function cacheSet(key, data) {
       if (v.until <= now) cached.delete(k);
     }
   }
+  while (cached.size >= 200) {
+    const oldest = cached.keys().next().value;
+    if (oldest === undefined) break;
+    cached.delete(oldest);
+  }
   cached.set(key, { data, until: now + 300_000 });
 }
 
 async function universityJson(path) {
   const saved = cached.get(path);
   if (saved?.until > Date.now()) return saved.data;
-  const response = await fetch(origin + path, { signal: AbortSignal.timeout(8000), redirect: 'error' });
-  if (!response.ok) throw new Error('University materials are temporarily unavailable.');
-  const data = await response.json();
-  cacheSet(path, data);
-  return data;
+  try {
+    const response = await fetch(origin + path, { signal: AbortSignal.timeout(8000), redirect: 'error' });
+    if (!response.ok) throw new Error('University materials are temporarily unavailable.');
+    const data = await response.json();
+    cacheSet(path, data);
+    return data;
+  } catch (err) {
+    if (saved?.data !== undefined) return saved.data;
+    throw err;
+  }
 }
 
 async function universityText(path) {
   const saved = cached.get(path);
   if (saved?.until > Date.now()) return saved.data;
-  const response = await fetch(origin + path, { signal: AbortSignal.timeout(8000), redirect: 'error' });
-  if (!response.ok) throw new Error('University materials are temporarily unavailable.');
-  const data = await response.text();
-  cacheSet(path, data);
-  return data;
+  try {
+    const response = await fetch(origin + path, { signal: AbortSignal.timeout(8000), redirect: 'error' });
+    if (!response.ok) throw new Error('University materials are temporarily unavailable.');
+    const data = await response.text();
+    cacheSet(path, data);
+    return data;
+  } catch (err) {
+    if (saved?.data !== undefined) return saved.data;
+    throw err;
+  }
 }
 
 function decodeHtmlEntities(input) {
@@ -689,12 +704,14 @@ export function mountUniversityVault(app, auth, db) {
       }
     }
 
+    const escapeLike = s => s.replace(/[\\%_]/g, '\\$&');
+    const likeTerm = `%${escapeLike(q)}%`;
     const matchedNotes = db.prepare(`
       SELECT id, subject_name AS subjectName, title, content_md AS contentMd, updated_at AS updatedAt
       FROM study_notes
-      WHERE user_id = ? AND (LOWER(title) LIKE ? OR LOWER(content_md) LIKE ? OR LOWER(subject_name) LIKE ?)
+      WHERE user_id = ? AND (LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(content_md) LIKE ? ESCAPE '\\' OR LOWER(subject_name) LIKE ? ESCAPE '\\')
       ORDER BY updated_at DESC LIMIT 15
-    `).all(req.user.id, `%${q}%`, `%${q}%`, `%${q}%`).map(n => ({
+    `).all(req.user.id, likeTerm, likeTerm, likeTerm).map(n => ({
       id: n.id,
       subjectName: n.subjectName,
       title: n.title,
@@ -707,9 +724,9 @@ export function mountUniversityVault(app, auth, db) {
     const mistakeRows = db.prepare(`
       SELECT course, lecture, lecture_title, question_id, question_json
       FROM university_mistake_queue
-      WHERE user_id = ? AND LOWER(question_json) LIKE ?
+      WHERE user_id = ? AND LOWER(question_json) LIKE ? ESCAPE '\\'
       ORDER BY last_missed_at DESC LIMIT 20
-    `).all(req.user.id, `%${q}%`);
+    `).all(req.user.id, likeTerm);
     for (const row of mistakeRows) {
       const parsed = safeJsonParse(row.question_json, null);
       if (!parsed?.prompt) continue;

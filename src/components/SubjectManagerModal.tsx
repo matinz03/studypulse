@@ -128,7 +128,7 @@ export function SubjectManagerModal({
         initial={{ opacity: 0, scale: 0.96, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 10 }}
-        className="glass-card w-full max-w-lg rounded-3xl p-4 sm:p-5 space-y-3.5 max-h-[85dvh] flex flex-col"
+        className="glass-card w-full max-w-lg rounded-3xl p-4 sm:p-5 space-y-3.5 max-h-[85dvh] flex flex-col overscroll-contain"
       >
         <div className="flex items-center justify-between gap-2">
           <div>

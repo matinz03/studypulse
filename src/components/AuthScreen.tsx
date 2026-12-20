@@ -129,9 +129,9 @@ export function AuthScreen({ onSuccess, themeId, onOpenThemeModal }: AuthScreenP
                   </button>
                 )}
               </div>
-              {mode === 'register' && username.length > 0 && !/^[a-zA-Z0-9_.-]{3,32}$/.test(username.trim()) && (
+              {mode === 'register' && username.length > 0 && !/^[a-zA-Z0-9_]{3,20}$/.test(username.trim()) && (
                 <p className="mt-1 text-[11px] text-amber-400">
-                  Use 3–32 letters, numbers, underscores, dots, or hyphens.
+                  Use 3–20 letters, numbers, or underscores.
                 </p>
               )}
             </div>

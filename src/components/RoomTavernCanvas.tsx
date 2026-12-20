@@ -14,7 +14,9 @@ export function RoomTavernCanvas({ occupants, currentUserId, themeId }: RoomTave
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
-    const id = window.setInterval(() => setTick((t) => (t + 1) % 60), 420);
+    const id = window.setInterval(() => {
+      if (!document.hidden) setTick((t) => (t + 1) % 60);
+    }, 420);
     return () => window.clearInterval(id);
   }, []);
 

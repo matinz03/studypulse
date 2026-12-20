@@ -366,11 +366,24 @@ export function UniversityVaultPanel({
                 </div>
                 <textarea
                   rows={2}
+                  maxLength={4000}
                   placeholder="Key formulas, recall questions, or takeaways in Markdown..."
                   value={noteContent}
                   onChange={(e) => setNoteContent(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl sp-input text-sm"
                 />
+                {noteContent.length > 0 && (
+                  <div className="flex items-center justify-between text-[11px] font-mono-num text-[var(--sp-fg-muted)]">
+                    <button
+                      type="button"
+                      onClick={() => { setNoteTitle(''); setNoteContent(''); setEditingNoteId(null); }}
+                      className="underline cursor-pointer hover:text-[var(--sp-fg)]"
+                    >
+                      Clear draft
+                    </button>
+                    <span>{noteContent.length}/4000</span>
+                  </div>
+                )}
                 <button
                   type="submit"
                   disabled={savingNote}

@@ -259,7 +259,9 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
 
   useEffect(() => {
     if (!attempt || attempt.finishedAt) return;
-    const id = window.setInterval(() => setQuizNow(Date.now()), 1000);
+    const id = window.setInterval(() => {
+      if (!document.hidden) setQuizNow(Date.now());
+    }, 1000);
     return () => window.clearInterval(id);
   }, [attempt]);
 
@@ -361,6 +363,32 @@ export function UniversityExamWorkspace({ apiFetch, onLectureContext, onOpenCoac
       ? course.lectures.filter(l => l.title.toLowerCase().includes(normalizedQuery) || course.course.toLowerCase().includes(normalizedQuery))
       : course.lectures,
   })).filter(course => course.lectures.length > 0);
+
+  useEffect(() => {
+    if (!drillOpen || selected || attempt) return;
+    const safeDrill = Math.min(drillPos, Math.max(0, mistakes.length - 1));
+    const item = mistakes[safeDrill];
+    const key = item ? `${item.course}/${item.lecture}/${item.questionId}` : '';
+    const grade = key ? drillGrades[key] : undefined;
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && /INPUT|TEXTAREA|SELECT/.test(target.tagName)) return;
+      if (event.key === 'ArrowLeft' && mistakes.length > 1) setDrillPos(p => Math.max(0, p - 1));
+      else if (event.key === 'ArrowRight' && mistakes.length > 1) setDrillPos(p => Math.min(mistakes.length - 1, p + 1));
+      else if (item && !busy && !grade && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const lower = event.key.toLowerCase();
+        const optIdx = ['a', 'b', 'c', 'd'].indexOf(lower) !== -1
+          ? ['a', 'b', 'c', 'd'].indexOf(lower)
+          : ['1', '2', '3', '4'].indexOf(lower);
+        if (optIdx >= 0 && optIdx < item.options.length) {
+          event.preventDefault();
+          void answerMistake(item, optIdx);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drillOpen, selected, attempt, drillPos, mistakes, drillGrades, busy]);
 
   useEffect(() => {
     if (!attempt) return;

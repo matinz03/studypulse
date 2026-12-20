@@ -118,9 +118,19 @@ export function ExamPhotoImport({ disabled, onUseDates, onCompare }: {
     finally { setSaving(false); }
   };
 
-  return <section className="vault-question" aria-labelledby="exam-photo-title" onPaste={paste}>
+  return <section
+    className="vault-question"
+    aria-labelledby="exam-photo-title"
+    onPaste={paste}
+    onDragOver={event => event.preventDefault()}
+    onDrop={event => {
+      event.preventDefault();
+      const dropped = Array.from(event.dataTransfer.files).find(f => f.type.startsWith('image/'));
+      if (dropped) void recognize(dropped);
+    }}
+  >
     <h4 id="exam-photo-title"><ImagePlus size={17} aria-hidden="true" /> Import exam dates</h4>
-    <p>Paste a screenshot here or choose a photo. Text recognition runs on this device.</p>
+    <p>Paste, drop, or choose a screenshot. Text recognition runs on this device.</p>
     <div className="vault-fields">
       <label>Date order in the image<select value={monthFirst ? 'mdy' : 'dmy'} disabled={working || disabled}
         onChange={event => setMonthFirst(event.target.value === 'mdy')}>
@@ -162,6 +172,8 @@ export function ExamPhotoImport({ disabled, onUseDates, onCompare }: {
       {rows.length > 0 && <button className="vault-primary" type="button"
         disabled={disabled || working || saving || rows.some(row => !row.title.trim() || !row.date)}
         onClick={() => void review(true)}>Save and compare exam calls</button>}
+      {rows.length > 0 && <button type="button" disabled={disabled || working || saving}
+        onClick={() => { setRows([]); setStatus(''); setError(''); }}>Clear rows</button>}
       {eligible.length > 0 && eligible.length <= 12 && <button type="button"
         disabled={disabled || working || saving || eligible.some(row => !row.title.trim() || !row.date)}
         onClick={() => void review(false)}>Save dates and draft single-exam plan</button>}

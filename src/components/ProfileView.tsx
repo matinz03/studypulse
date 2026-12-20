@@ -328,14 +328,15 @@ export function ProfileView({
 
   function exportIcal() {
     const fmt = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+    const escIcal = (s: string) => s.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
     const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//StudyPulse//Focus Receipt//EN'];
     for (const s of todayTimeline) {
       lines.push('BEGIN:VEVENT');
       lines.push(`UID:sp-${s.id}@study.matinz03.tech`);
       lines.push(`DTSTART:${fmt(s.createdAt - s.durationSec * 1000)}`);
       lines.push(`DTEND:${fmt(s.createdAt)}`);
-      lines.push(`SUMMARY:StudyPulse - ${s.subjectName}`);
-      lines.push(`DESCRIPTION:${(s.note || 'Deep Focus Block').replace(/\n/g, ' ')}`);
+      lines.push(`SUMMARY:${escIcal(`StudyPulse - ${s.subjectName}`)}`);
+      lines.push(`DESCRIPTION:${escIcal(s.note || 'Deep Focus Block')}`);
       lines.push('END:VEVENT');
     }
     lines.push('END:VCALENDAR');

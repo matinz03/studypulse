@@ -367,7 +367,7 @@ export function CommandPaletteModal({
 
         <div className="flex items-center justify-between text-[11px] text-[var(--sp-fg-muted)] pt-1 border-t border-[var(--studio-border)]">
           <span>↑↓ Navigate · Enter Run · Esc Close</span>
-          <span className="font-mono-num">{items.length} commands</span>
+          <span aria-live="polite" className="font-mono-num">{items.length} commands</span>
         </div>
       </motion.div>
     </dialog>
