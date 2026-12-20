@@ -1748,6 +1748,51 @@ export function App() {
     pushToast(quietMode ? 'Quiet Mode enabled during focus blocks' : 'Quiet Mode turned off');
   }
 
+  async function handleUpdateRoom(
+    roomId: number,
+    patch: {
+      name?: string;
+      topic?: string;
+      icon?: string;
+      accent?: string;
+      quietMode?: boolean;
+      isPrivate?: boolean;
+      passcode?: string;
+      rotateInvite?: boolean;
+    }
+  ) {
+    await apiFetch(`/api/rooms/${roomId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+    await refreshBootstrap();
+    pushToast(patch.rotateInvite ? 'Invite link rotated' : 'Room updated');
+  }
+
+  async function handleLoadRoomMembers(roomId: number) {
+    const res = await apiFetch(`/api/rooms/${roomId}/members`);
+    return Array.isArray(res?.members) ? res.members : [];
+  }
+
+  async function handleRemoveRoomMember(roomId: number, userId: number) {
+    await apiFetch(`/api/rooms/${roomId}/members/${userId}`, { method: 'DELETE' });
+    await refreshBootstrap();
+    pushToast('Member removed');
+  }
+
+  async function handleClearRoomChat(roomId: number) {
+    await apiFetch(`/api/rooms/${roomId}/chat`, { method: 'DELETE' });
+    await refreshBootstrap();
+    pushToast('Room chat cleared');
+  }
+
+  async function handleLeaveRoom(roomId: number) {
+    const res = await apiFetch(`/api/rooms/${roomId}/leave`, { method: 'POST' });
+    await refreshBootstrap();
+    if (selectedRoomId === roomId && res?.fallbackRoomId) setSelectedRoomId(res.fallbackRoomId);
+    pushToast('Left room');
+  }
+
   async function handleDeleteRoom(roomId: number) {
     const res = await apiFetch(`/api/rooms/${roomId}`, { method: 'DELETE' });
     await refreshBootstrap();
@@ -2384,6 +2429,11 @@ export function App() {
                         pushToast('Switched desk seat');
                       }}
                       onCreateRoom={handleCreateRoom}
+                      onUpdateRoom={handleUpdateRoom}
+                      onLoadRoomMembers={handleLoadRoomMembers}
+                      onRemoveRoomMember={handleRemoveRoomMember}
+                      onClearRoomChat={handleClearRoomChat}
+                      onLeaveRoom={handleLeaveRoom}
                       onDeleteRoom={handleDeleteRoom}
                       onUnlockRoom={handleUnlockRoom}
                       onToggleQuietMode={handleToggleQuietMode}

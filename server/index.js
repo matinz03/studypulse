@@ -2655,12 +2655,125 @@ app.patch('/api/rooms/:id', authMiddleware, (req, res) => {
   const room = db.prepare('SELECT * FROM study_rooms WHERE id = ?').get(roomId);
   if (!room) return res.status(404).json({ error: 'Room not found' });
   if (room.created_by && room.created_by !== req.user.id) {
-    return res.status(403).json({ error: 'Only the room creator can change Sanctuary settings' });
+    return res.status(403).json({ error: 'Only the room creator can edit room settings' });
   }
+
+  const nextName = req.body?.name !== undefined ? String(req.body.name).trim().slice(0, 42) : room.name;
+  if (!nextName) return res.status(400).json({ error: 'Room name cannot be empty' });
+  const nextTopic = req.body?.topic !== undefined ? (String(req.body.topic).trim().slice(0, 60) || 'Open co-study room') : room.topic;
+  const nextIcon = req.body?.icon !== undefined ? (String(req.body.icon).slice(0, 8) || room.icon) : room.icon;
+  const nextAccent = req.body?.accent !== undefined && /^#[0-9a-fA-F]{6}$/.test(req.body.accent) ? req.body.accent : room.accent;
   const nextQuiet = req.body?.quietMode !== undefined ? (req.body.quietMode ? 1 : 0) : room.quiet_mode;
-  db.prepare('UPDATE study_rooms SET quiet_mode = ? WHERE id = ?').run(nextQuiet, roomId);
+
+  const nextPrivate = req.body?.isPrivate !== undefined ? (req.body.isPrivate ? 1 : 0) : room.is_private;
+  let nextPassHash = room.passcode_hash;
+  if (nextPrivate) {
+    const newPass = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+    if (newPass) {
+      if (newPass.length < 3) return res.status(400).json({ error: 'Passcode must be at least 3 characters' });
+      nextPassHash = hashPassword(newPass);
+    } else if (!nextPassHash) {
+      return res.status(400).json({ error: 'Private rooms require a passcode of at least 3 characters' });
+    }
+  } else {
+    nextPassHash = '';
+  }
+
+  const nextInviteCode = req.body?.rotateInvite ? crypto.randomBytes(4).toString('hex') : room.invite_code;
+
+  db.prepare(
+    'UPDATE study_rooms SET name = ?, topic = ?, icon = ?, accent = ?, quiet_mode = ?, is_private = ?, passcode_hash = ?, invite_code = ? WHERE id = ?'
+  ).run(nextName, nextTopic, nextIcon, nextAccent, nextQuiet, nextPrivate, nextPassHash, nextInviteCode, roomId);
+
+  if (nextPrivate && room.created_by) {
+    db.prepare('INSERT OR IGNORE INTO room_members (room_id, user_id, joined_at) VALUES (?, ?, ?)').run(roomId, room.created_by, Date.now());
+  }
+
   broadcastPresence();
-  res.json({ ok: true, quietMode: Boolean(nextQuiet) });
+  res.json({
+    ok: true,
+    room: {
+      id: roomId,
+      name: nextName,
+      topic: nextTopic,
+      icon: nextIcon,
+      accent: nextAccent,
+      quietMode: Boolean(nextQuiet),
+      isPrivate: Boolean(nextPrivate),
+      inviteCode: nextInviteCode,
+    },
+  });
+});
+
+app.get('/api/rooms/:id/members', authMiddleware, (req, res) => {
+  const roomId = parsePositiveInt(req.params.id);
+  if (!roomId) return res.status(400).json({ error: 'Invalid room ID' });
+  const room = db.prepare('SELECT * FROM study_rooms WHERE id = ?').get(roomId);
+  if (!room) return res.status(404).json({ error: 'Room not found' });
+  if (!room.created_by || room.created_by !== req.user.id) {
+    return res.status(403).json({ error: 'Only the room creator can view room members' });
+  }
+  const members = db.prepare(`
+    SELECT u.id, u.username, u.display_name AS displayName, u.avatar, rm.joined_at AS joinedAt
+    FROM room_members rm
+    JOIN users u ON u.id = rm.user_id
+    WHERE rm.room_id = ?
+    ORDER BY rm.joined_at ASC
+  `).all(roomId);
+  res.json({ members });
+});
+
+app.delete('/api/rooms/:id/members/:userId', authMiddleware, (req, res) => {
+  const roomId = parsePositiveInt(req.params.id);
+  const targetUserId = parsePositiveInt(req.params.userId);
+  if (!roomId || !targetUserId) return res.status(400).json({ error: 'Invalid room or user ID' });
+  const room = db.prepare('SELECT * FROM study_rooms WHERE id = ?').get(roomId);
+  if (!room) return res.status(404).json({ error: 'Room not found' });
+  if (!room.created_by || room.created_by !== req.user.id) {
+    return res.status(403).json({ error: 'Only the room creator can remove members' });
+  }
+  if (targetUserId === req.user.id) {
+    return res.status(400).json({ error: 'You cannot remove yourself from your own room' });
+  }
+  db.prepare('DELETE FROM room_members WHERE room_id = ? AND user_id = ?').run(roomId, targetUserId);
+  const pres = livePresence.get(targetUserId);
+  if (pres && pres.roomId === roomId && room.is_private) {
+    const fallbackRoom = db.prepare('SELECT id FROM study_rooms WHERE is_private = 0 ORDER BY id ASC LIMIT 1').get();
+    if (fallbackRoom) livePresence.set(targetUserId, { ...pres, roomId: fallbackRoom.id });
+  }
+  broadcastPresence();
+  res.json({ ok: true });
+});
+
+app.post('/api/rooms/:id/leave', authMiddleware, (req, res) => {
+  const roomId = parsePositiveInt(req.params.id);
+  if (!roomId) return res.status(400).json({ error: 'Invalid room ID' });
+  const room = db.prepare('SELECT * FROM study_rooms WHERE id = ?').get(roomId);
+  if (!room) return res.status(404).json({ error: 'Room not found' });
+  if (room.created_by === req.user.id) {
+    return res.status(400).json({ error: 'Creators cannot leave their own room — delete it instead' });
+  }
+  db.prepare('DELETE FROM room_members WHERE room_id = ? AND user_id = ?').run(roomId, req.user.id);
+  const fallbackRoom = db.prepare('SELECT id FROM study_rooms WHERE id != ? AND is_private = 0 ORDER BY id ASC LIMIT 1').get(roomId);
+  const pres = livePresence.get(req.user.id);
+  if (pres && pres.roomId === roomId && fallbackRoom) {
+    livePresence.set(req.user.id, { ...pres, roomId: fallbackRoom.id });
+  }
+  broadcastPresence();
+  res.json({ ok: true, fallbackRoomId: fallbackRoom?.id || 1 });
+});
+
+app.delete('/api/rooms/:id/chat', authMiddleware, (req, res) => {
+  const roomId = parsePositiveInt(req.params.id);
+  if (!roomId) return res.status(400).json({ error: 'Invalid room ID' });
+  const room = db.prepare('SELECT * FROM study_rooms WHERE id = ?').get(roomId);
+  if (!room) return res.status(404).json({ error: 'Room not found' });
+  if (room.created_by && room.created_by !== req.user.id) {
+    return res.status(403).json({ error: 'Only the room creator can clear room chat' });
+  }
+  db.prepare('DELETE FROM room_messages WHERE room_id = ?').run(roomId);
+  broadcastPresence();
+  res.json({ ok: true });
 });
 
 app.delete('/api/rooms/:id', authMiddleware, (req, res) => {

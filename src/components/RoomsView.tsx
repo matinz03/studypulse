@@ -23,12 +23,24 @@ import {
   Eye,
   EyeOff,
   MessageSquare,
+  Settings,
+  RefreshCw,
+  LogOut,
+  UserMinus,
 } from 'lucide-react';
 import { FloatingEmoji, Room, RoomOccupant } from '../types';
 import { ThemeId, getThemeMeta, resolveAccent } from '../themes';
 import { formatClock } from './FocusView';
 import { RoomTavernCanvas } from './RoomTavernCanvas';
 import { SUBJECT_PALETTE_12 } from './SubjectManagerModal';
+
+interface RoomMember {
+  id: number;
+  username: string;
+  displayName: string;
+  avatar: string;
+  joinedAt: number;
+}
 
 interface RoomsViewProps {
   themeId?: ThemeId;
@@ -42,6 +54,23 @@ interface RoomsViewProps {
     accent: string,
     opts?: { isPrivate?: boolean; passcode?: string; quietMode?: boolean }
   ) => Promise<void>;
+  onUpdateRoom?: (
+    roomId: number,
+    patch: {
+      name?: string;
+      topic?: string;
+      icon?: string;
+      accent?: string;
+      quietMode?: boolean;
+      isPrivate?: boolean;
+      passcode?: string;
+      rotateInvite?: boolean;
+    }
+  ) => Promise<void>;
+  onLoadRoomMembers?: (roomId: number) => Promise<RoomMember[]>;
+  onRemoveRoomMember?: (roomId: number, userId: number) => Promise<void>;
+  onClearRoomChat?: (roomId: number) => Promise<void>;
+  onLeaveRoom?: (roomId: number) => Promise<void>;
   onDeleteRoom?: (roomId: number) => Promise<void>;
   onUnlockRoom?: (roomId: number, payload: { passcode?: string; inviteCode?: string }) => Promise<void>;
   onToggleQuietMode?: (roomId: number, quietMode: boolean) => Promise<void>;
@@ -72,6 +101,11 @@ export function RoomsView({
   selectedRoomId,
   onSelectRoom,
   onCreateRoom,
+  onUpdateRoom,
+  onLoadRoomMembers,
+  onRemoveRoomMember,
+  onClearRoomChat,
+  onLeaveRoom,
   onDeleteRoom,
   onUnlockRoom,
   onToggleQuietMode,
@@ -111,6 +145,21 @@ export function RoomsView({
   const [unlockPasscode, setUnlockPasscode] = useState('');
   const [unlockError, setUnlockError] = useState<string | null>(null);
   const [unlockBusy, setUnlockBusy] = useState(false);
+  const [manageRoom, setManageRoom] = useState<Room | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editTopic, setEditTopic] = useState('');
+  const [editIcon, setEditIcon] = useState('🚀');
+  const [editAccent, setEditAccent] = useState('#38BDF8');
+  const [editPrivate, setEditPrivate] = useState(false);
+  const [editPasscode, setEditPasscode] = useState('');
+  const [showEditPass, setShowEditPass] = useState(false);
+  const [editQuiet, setEditQuiet] = useState(false);
+  const [manageBusy, setManageBusy] = useState(false);
+  const [manageError, setManageError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [confirmClearChat, setConfirmClearChat] = useState(false);
+  const [members, setMembers] = useState<RoomMember[]>([]);
+  const [membersLoading, setMembersLoading] = useState(false);
   const railRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ down: boolean; startX: number; scrollLeft: number; dragged: boolean }>({
     down: false,
@@ -225,8 +274,105 @@ export function RoomsView({
     setDeletingId(roomId);
     try {
       await onDeleteRoom(roomId);
+      setConfirmDeleteId(null);
+      if (manageRoom?.id === roomId) setManageRoom(null);
     } finally {
       setDeletingId(null);
+    }
+  }
+
+  async function openManageModal(room: Room) {
+    setManageRoom(room);
+    setEditName(room.name);
+    setEditTopic(room.topic);
+    setEditIcon(room.icon);
+    setEditAccent(room.accent);
+    setEditPrivate(Boolean(room.isPrivate));
+    setEditPasscode('');
+    setShowEditPass(false);
+    setEditQuiet(Boolean(room.quietMode));
+    setManageError(null);
+    setConfirmDeleteId(null);
+    setConfirmClearChat(false);
+    setMembers([]);
+    if (onLoadRoomMembers && room.createdBy === currentUserId) {
+      setMembersLoading(true);
+      try {
+        setMembers(await onLoadRoomMembers(room.id));
+      } catch { /* ignore member load error */ }
+      finally { setMembersLoading(false); }
+    }
+  }
+
+  async function submitManage(e: React.FormEvent) {
+    e.preventDefault();
+    if (!manageRoom || !onUpdateRoom || manageBusy) return;
+    if (!editName.trim()) { setManageError('Room name cannot be empty.'); return; }
+    if (editPrivate && !manageRoom.isPrivate && editPasscode.trim().length < 3) {
+      setManageError('Passcode must be at least 3 characters when switching to private.');
+      return;
+    }
+    if (editPrivate && editPasscode.trim() && editPasscode.trim().length < 3) {
+      setManageError('New passcode must be at least 3 characters.');
+      return;
+    }
+    setManageBusy(true);
+    setManageError(null);
+    try {
+      await onUpdateRoom(manageRoom.id, {
+        name: editName.trim(),
+        topic: editTopic.trim() || 'Open co-study room',
+        icon: editIcon,
+        accent: editAccent,
+        quietMode: editQuiet,
+        isPrivate: editPrivate,
+        ...(editPrivate && editPasscode.trim() ? { passcode: editPasscode.trim() } : {}),
+      });
+      setManageRoom(null);
+    } catch (err) {
+      setManageError(err instanceof Error ? err.message : 'Unable to save room changes');
+    } finally {
+      setManageBusy(false);
+    }
+  }
+
+  async function handleRotateInvite() {
+    if (!manageRoom || !onUpdateRoom || manageBusy) return;
+    setManageBusy(true);
+    setManageError(null);
+    try {
+      await onUpdateRoom(manageRoom.id, { rotateInvite: true });
+    } catch (err) {
+      setManageError(err instanceof Error ? err.message : 'Unable to rotate invite link');
+    } finally {
+      setManageBusy(false);
+    }
+  }
+
+  async function handleClearChat() {
+    if (!manageRoom || !onClearRoomChat || manageBusy) return;
+    setManageBusy(true);
+    setManageError(null);
+    try {
+      await onClearRoomChat(manageRoom.id);
+      setConfirmClearChat(false);
+    } catch (err) {
+      setManageError(err instanceof Error ? err.message : 'Unable to clear chat');
+    } finally {
+      setManageBusy(false);
+    }
+  }
+
+  async function handleKickMember(userId: number) {
+    if (!manageRoom || !onRemoveRoomMember || manageBusy) return;
+    setManageBusy(true);
+    try {
+      await onRemoveRoomMember(manageRoom.id, userId);
+      setMembers(curr => curr.filter(m => m.id !== userId));
+    } catch (err) {
+      setManageError(err instanceof Error ? err.message : 'Unable to remove member');
+    } finally {
+      setManageBusy(false);
     }
   }
 
@@ -586,19 +732,18 @@ export function RoomsView({
                     />
                     {room.activeCount} live
                   </span>
-                  {rooms.length > 1 && onDeleteRoom && room.createdBy === currentUserId && (
+                  {onUpdateRoom && room.createdBy === currentUserId && (
                     <button
                       type="button"
-                      aria-label={`Delete room ${room.name}`}
-                      title="Delete room"
-                      disabled={deletingId === room.id}
+                      aria-label={`Manage room ${room.name}`}
+                      title="Manage room"
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleDelete(room.id);
+                        void openManageModal(room);
                       }}
-                      className="relative z-[1] w-9 h-9 rounded-full sp-badge hover:border-rose-400/60 hover:text-rose-400 flex items-center justify-center cursor-pointer transition disabled:opacity-40"
+                      className="relative z-[1] w-9 h-9 rounded-full sp-badge hover:opacity-90 flex items-center justify-center cursor-pointer transition"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Settings className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
@@ -683,16 +828,28 @@ export function RoomsView({
                   <span className="hidden sm:inline">{currentRoom.quietMode ? 'Quiet' : 'Open'}</span>
                 </button>
               )}
-              {rooms.length > 1 && onDeleteRoom && currentRoom.createdBy === currentUserId && (
+              {onUpdateRoom && currentRoom.createdBy === currentUserId && (
                 <button
                   type="button"
-                  aria-label="Delete current room"
-                  title="Delete this room"
-                  disabled={deletingId === currentRoom.id}
-                  onClick={() => handleDelete(currentRoom.id)}
-                  className="w-9 h-9 rounded-xl sp-badge hover:border-rose-400/60 hover:text-rose-400 flex items-center justify-center cursor-pointer transition disabled:opacity-40"
+                  aria-label="Manage current room"
+                  title="Edit room, privacy, members & danger zone"
+                  onClick={() => void openManageModal(currentRoom)}
+                  className="h-9 px-2.5 rounded-xl sp-badge text-[11px] font-bold flex items-center gap-1 cursor-pointer hover:opacity-90 transition"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Settings className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Manage</span>
+                </button>
+              )}
+              {onLeaveRoom && currentRoom.isPrivate && currentRoom.createdBy !== currentUserId && (
+                <button
+                  type="button"
+                  aria-label="Leave private room"
+                  title="Leave this private room"
+                  onClick={() => void onLeaveRoom(currentRoom.id)}
+                  className="h-9 px-2.5 rounded-xl sp-badge text-[11px] font-bold flex items-center gap-1 cursor-pointer hover:border-rose-400/60 hover:text-rose-400 transition"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Leave</span>
                 </button>
               )}
               {!isRunning && (
@@ -1022,6 +1179,261 @@ export function RoomsView({
               </button>
             </motion.form>
           </div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
+
+      {/* Manage Room Modal */}
+      {createPortal(
+        <AnimatePresence>
+          {manageRoom && (
+            <div
+              className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Manage Room"
+              onClick={() => !manageBusy && setManageRoom(null)}
+            >
+              <motion.form
+                initial={{ opacity: 0, scale: 0.96, y: 10 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96, y: 10 }}
+                onClick={(e) => e.stopPropagation()}
+                onSubmit={submitManage}
+                className="glass-card w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl p-5 space-y-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-9 h-9 rounded-xl sp-badge flex items-center justify-center text-lg">{editIcon}</span>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-extrabold text-[var(--sp-fg)] truncate">Manage Room</h3>
+                      <p className="text-[11px] text-[var(--sp-fg-muted)] truncate">{manageRoom.name}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setManageRoom(null)}
+                    className="w-8 h-8 rounded-xl sp-badge flex items-center justify-center cursor-pointer"
+                    aria-label="Close"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="space-y-2.5">
+                  <label className="block space-y-1 text-[11px] font-bold text-[var(--sp-fg-soft)]">
+                    <span>Room name</span>
+                    <input
+                      type="text"
+                      maxLength={42}
+                      required
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl sp-input text-xs"
+                    />
+                  </label>
+                  <label className="block space-y-1 text-[11px] font-bold text-[var(--sp-fg-soft)]">
+                    <span>Topic / description</span>
+                    <input
+                      type="text"
+                      maxLength={60}
+                      value={editTopic}
+                      onChange={(e) => setEditTopic(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl sp-input text-xs"
+                    />
+                  </label>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex items-center gap-1">
+                      {ROOM_ICONS.map((ic) => (
+                        <button
+                          key={ic}
+                          type="button"
+                          onClick={() => setEditIcon(ic)}
+                          className={`w-8 h-8 rounded-xl text-sm flex items-center justify-center cursor-pointer border ${
+                            editIcon === ic ? 'sp-tab-active' : 'sp-badge'
+                          }`}
+                        >
+                          {ic}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {ROOM_ACCENTS.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          aria-label={`Color ${c}`}
+                          onClick={() => setEditAccent(c)}
+                          style={{ backgroundColor: c }}
+                          className={`w-5 h-5 rounded-full cursor-pointer border-2 ${
+                            editAccent === c ? 'border-white scale-110' : 'border-transparent opacity-75'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setEditQuiet((v) => !v)}
+                      aria-pressed={editQuiet}
+                      className={`py-2 px-2.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 border cursor-pointer ${
+                        editQuiet ? 'sp-tab-active' : 'sp-badge'
+                      }`}
+                    >
+                      {editQuiet ? <BellOff className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
+                      <span>{editQuiet ? 'Quiet Mode ON' : 'Quiet Mode OFF'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditPrivate((v) => !v)}
+                      aria-pressed={editPrivate}
+                      className={`py-2 px-2.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 border cursor-pointer ${
+                        editPrivate ? 'sp-tab-active' : 'sp-badge'
+                      }`}
+                    >
+                      {editPrivate ? <Lock className="w-3.5 h-3.5" /> : <Globe className="w-3.5 h-3.5" />}
+                      <span>{editPrivate ? 'Private Room' : 'Public Room'}</span>
+                    </button>
+                  </div>
+
+                  {editPrivate && (
+                    <div className="relative">
+                      <input
+                        type={showEditPass ? 'text' : 'password'}
+                        placeholder={manageRoom.isPrivate ? 'New passcode (leave blank to keep)' : 'Set passcode (min 3 chars)'}
+                        value={editPasscode}
+                        onChange={(e) => setEditPasscode(e.target.value)}
+                        className="w-full px-3 py-2 pr-9 rounded-xl sp-input text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowEditPass((v) => !v)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--sp-fg-muted)] cursor-pointer"
+                        aria-label={showEditPass ? 'Hide passcode' : 'Show passcode'}
+                      >
+                        {showEditPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {manageError && (
+                  <p className="text-[11px] font-bold px-2.5 py-1.5 rounded-xl sp-danger-pill">{manageError}</p>
+                )}
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={manageBusy}
+                    className="flex-1 py-2.5 rounded-xl sp-btn-primary text-xs font-extrabold cursor-pointer disabled:opacity-45"
+                  >
+                    {manageBusy ? 'Saving...' : 'Save Changes'}
+                  </button>
+                  {manageRoom.inviteCode && (
+                    <button
+                      type="button"
+                      disabled={manageBusy}
+                      onClick={() => void handleRotateInvite()}
+                      title="Invalidate old invite URL and generate a new one"
+                      className="h-9 px-3 rounded-xl sp-badge text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-45"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Rotate Invite</span>
+                    </button>
+                  )}
+                </div>
+
+                {onLoadRoomMembers && (
+                  <div className="pt-3 border-t border-[var(--studio-border)] space-y-2">
+                    <div className="text-[11px] font-bold text-[var(--sp-fg-soft)] flex items-center justify-between">
+                      <span>Members ({members.length})</span>
+                      {membersLoading && <span className="font-normal text-[var(--sp-fg-muted)]">Loading...</span>}
+                    </div>
+                    {members.length === 0 && !membersLoading && (
+                      <p className="text-[11px] text-[var(--sp-fg-muted)]">No members recorded yet.</p>
+                    )}
+                    <div className="max-h-32 overflow-y-auto space-y-1.5">
+                      {members.map((m) => (
+                        <div key={m.id} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl sp-inset text-xs">
+                          <span className="truncate">
+                            {m.avatar} <strong>{m.displayName}</strong>{' '}
+                            <span className="text-[var(--sp-fg-muted)]">@{m.username}</span>
+                          </span>
+                          {m.id === manageRoom.createdBy ? (
+                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-full sp-badge">Owner</span>
+                          ) : onRemoveRoomMember && (
+                            <button
+                              type="button"
+                              disabled={manageBusy}
+                              onClick={() => void handleKickMember(m.id)}
+                              className="p-1 rounded-lg sp-badge hover:text-rose-400 cursor-pointer"
+                              aria-label={`Remove ${m.displayName}`}
+                              title="Remove member"
+                            >
+                              <UserMinus className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="pt-3 border-t border-[var(--studio-border)] space-y-2">
+                  <div className="text-[11px] font-bold text-rose-400">Danger Zone</div>
+                  <div className="flex flex-wrap gap-2">
+                    {onClearRoomChat && (
+                      confirmClearChat ? (
+                        <button
+                          type="button"
+                          disabled={manageBusy}
+                          onClick={() => void handleClearChat()}
+                          className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          Confirm Clear Chat
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={manageBusy}
+                          onClick={() => setConfirmClearChat(true)}
+                          className="px-3 py-1.5 rounded-xl sp-badge hover:text-rose-400 text-[11px] font-bold cursor-pointer"
+                        >
+                          Clear Chat
+                        </button>
+                      )
+                    )}
+                    {rooms.length > 1 && onDeleteRoom && (
+                      confirmDeleteId === manageRoom.id ? (
+                        <button
+                          type="button"
+                          disabled={deletingId === manageRoom.id}
+                          onClick={() => void handleDelete(manageRoom.id)}
+                          className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Confirm Delete</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={manageBusy}
+                          onClick={() => setConfirmDeleteId(manageRoom.id)}
+                          className="px-3 py-1.5 rounded-xl sp-badge hover:text-rose-400 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete Room</span>
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+              </motion.form>
+            </div>
           )}
         </AnimatePresence>,
         document.body
