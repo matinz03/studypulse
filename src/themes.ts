@@ -22,7 +22,9 @@ export type ThemeId =
   | 'gruvbox-light'
   | 'gruvbox-dark'
   | 'nord-light'
-  | 'nord-dark';
+  | 'nord-dark'
+  | 'carina-light'
+  | 'carina-dark';
 
 export const THEME_STORAGE_KEY = 'studypulse_ui_theme';
 
@@ -554,6 +556,48 @@ export const UI_THEMES: UiThemeMeta[] = [
       text: '#eceff4',
     },
     colors: { accent: '#88c0d0', accent2: '#81a1c1', track: 'rgba(136,192,208,0.18)' },
+  },
+
+  // 13. Carina Nebula Light & Dark
+  {
+    id: 'carina-light',
+    name: 'Carina Starlight',
+    system: 'Carina Nebula · Light',
+    description: 'Crisp starlight alabaster with ionized cyan & warm Carina amber.',
+    category: 'study',
+    mono: false,
+    light: true,
+    pairId: 'carina-dark',
+    preview: {
+      bg: '#f4f7fb',
+      card: '#ffffff',
+      border: 'rgba(13,21,38,0.14)',
+      primary: '#0e7490',
+      primaryText: '#ffffff',
+      accent: '#b45309',
+      text: '#0d1526',
+    },
+    colors: { accent: '#0e7490', accent2: '#b45309', track: 'rgba(14,116,144,0.15)' },
+  },
+  {
+    id: 'carina-dark',
+    name: 'Carina Nebula',
+    system: 'Carina Nebula · Dark',
+    description: 'Deep obsidian cosmos with Carina stardust gold, ionized teal & twinkling stars.',
+    category: 'study',
+    mono: false,
+    light: false,
+    pairId: 'carina-light',
+    preview: {
+      bg: '#070a12',
+      card: '#0d1322',
+      border: 'rgba(92,214,229,0.22)',
+      primary: '#f0b35a',
+      primaryText: '#090d16',
+      accent: '#5cd6e5',
+      text: '#e8eef7',
+    },
+    colors: { accent: '#f0b35a', accent2: '#5cd6e5', track: 'rgba(240,179,90,0.16)' },
   },
 ];
 

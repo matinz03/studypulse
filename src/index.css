@@ -932,6 +932,83 @@
   --sp-shadow-inset: inset 0 2px 5px rgba(24, 28, 35, 0.65), 0 1px 0 rgba(216, 222, 233, 0.08);
 }
 
+/* Carina Nebula Light & Dark */
+[data-theme="carina-light"] {
+  color-scheme: light;
+  --sp-bg: #f4f7fb;
+  --sp-fg: #0d1526;
+  --sp-fg-soft: #22304a;
+  --sp-fg-muted: #4a5a75;
+  --sp-card-bg: radial-gradient(125% 95% at 50% 0%, #ffffff 0%, rgba(244, 247, 251, 0.96) 100%);
+  --sp-card-border: rgba(13, 21, 38, 0.14);
+  --sp-dock-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(240, 245, 251, 0.95) 100%);
+  --sp-dock-border: rgba(14, 116, 144, 0.24);
+  --sp-pill-bg: linear-gradient(180deg, #ffffff 0%, #e7eef6 100%);
+  --sp-pill-border: rgba(13, 21, 38, 0.14);
+  --sp-inset-bg: rgba(213, 223, 236, 0.55);
+  --sp-primary-bg: linear-gradient(180deg, #0e86a6 0%, #0b647d 100%);
+  --sp-primary-fg: #ffffff;
+  --sp-tab-active-bg: linear-gradient(180deg, #ffffff 0%, #e3f3f7 100%);
+  --sp-tab-active-border: rgba(14, 116, 144, 0.45);
+  --sp-tab-active-fg: #0b5166;
+  --sp-accent: #0e7490;
+  --sp-accent-2: #b45309;
+  --sp-ring-track: rgba(14, 116, 144, 0.15);
+  --sp-orb-a: rgba(14, 116, 144, 0.11);
+  --sp-orb-b: rgba(180, 83, 9, 0.09);
+  --sp-glow: rgba(14, 116, 144, 0.13);
+  --sp-btn-glow: rgba(14, 116, 144, 0.28);
+  --sp-grid-line: rgba(13, 21, 38, 0.045);
+  --sp-blur: 22px;
+  --sp-radius-card: 12px;
+  --sp-radius-control: 8px;
+  --sp-radius-badge: 6px;
+  --sp-shadow-card: 0 1px 2px rgba(13, 21, 38, 0.05), 0 12px 28px -8px rgba(13, 21, 38, 0.1), inset 0 1px 0 #ffffff;
+  --sp-shadow-dock: 0 16px 38px -8px rgba(13, 21, 38, 0.16), inset 0 1px 0 #ffffff;
+  --sp-shadow-pill: 0 1px 3px rgba(13, 21, 38, 0.07), inset 0 1px 0 #ffffff;
+  --sp-shadow-tab: 0 2px 8px rgba(14, 116, 144, 0.18), inset 0 1px 0 #ffffff;
+  --sp-shadow-btn: 0 6px 18px -3px var(--sp-btn-glow), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  --sp-shadow-inset: inset 0 1.5px 4px rgba(13, 21, 38, 0.09), 0 1px 0 #ffffff;
+}
+
+[data-theme="carina-dark"] {
+  color-scheme: dark;
+  --sp-bg: #070a12;
+  --sp-fg: #e8eef7;
+  --sp-fg-soft: #cbd7ea;
+  --sp-fg-muted: #8fa3bf;
+  --sp-card-bg: radial-gradient(125% 95% at 50% 0%, rgba(92, 214, 229, 0.07) 0%, rgba(13, 19, 34, 0.86) 55%, rgba(7, 10, 18, 0.92) 100%);
+  --sp-card-border: rgba(92, 214, 229, 0.2);
+  --sp-dock-bg: linear-gradient(180deg, rgba(16, 24, 42, 0.9) 0%, rgba(7, 10, 18, 0.94) 100%);
+  --sp-dock-border: rgba(240, 179, 90, 0.26);
+  --sp-pill-bg: linear-gradient(180deg, rgba(18, 27, 48, 0.88) 0%, rgba(13, 19, 34, 0.94) 100%);
+  --sp-pill-border: rgba(92, 214, 229, 0.2);
+  --sp-inset-bg: rgba(5, 8, 16, 0.72);
+  --sp-primary-bg: linear-gradient(180deg, #f6c478 0%, #d9973e 100%);
+  --sp-primary-fg: #090d16;
+  --sp-tab-active-bg: linear-gradient(180deg, rgba(240, 179, 90, 0.24) 0%, rgba(92, 214, 229, 0.12) 100%);
+  --sp-tab-active-border: rgba(240, 179, 90, 0.5);
+  --sp-tab-active-fg: #f8e5c0;
+  --sp-accent: #f0b35a;
+  --sp-accent-2: #5cd6e5;
+  --sp-ring-track: rgba(240, 179, 90, 0.16);
+  --sp-orb-a: rgba(92, 214, 229, 0.13);
+  --sp-orb-b: rgba(240, 179, 90, 0.12);
+  --sp-glow: rgba(240, 179, 90, 0.18);
+  --sp-btn-glow: rgba(240, 179, 90, 0.3);
+  --sp-grid-line: rgba(92, 214, 229, 0.035);
+  --sp-blur: 22px;
+  --sp-radius-card: 12px;
+  --sp-radius-control: 8px;
+  --sp-radius-badge: 6px;
+  --sp-shadow-card: 0 0 0 1px rgba(4, 6, 12, 0.85), 0 14px 30px -6px rgba(4, 6, 12, 0.78), inset 0 1px 0 rgba(232, 238, 247, 0.12);
+  --sp-shadow-dock: 0 0 0 1px rgba(4, 6, 12, 0.9), 0 18px 42px -6px rgba(4, 6, 12, 0.84), inset 0 1px 0 rgba(240, 179, 90, 0.18);
+  --sp-shadow-pill: 0 2px 6px rgba(4, 6, 12, 0.5), inset 0 1px 0 rgba(92, 214, 229, 0.14);
+  --sp-shadow-tab: 0 4px 14px rgba(4, 6, 12, 0.6), inset 0 1px 0 rgba(240, 179, 90, 0.28);
+  --sp-shadow-btn: 0 8px 22px -3px var(--sp-btn-glow), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+  --sp-shadow-inset: inset 0 2px 5px rgba(4, 6, 12, 0.75), 0 1px 0 rgba(92, 214, 229, 0.09);
+}
+
 @layer base {
   html {
     background-color: var(--sp-bg);
@@ -946,6 +1023,21 @@
     color: var(--sp-fg);
     overflow-x: clip;
     min-height: 100dvh;
+  }
+}
+
+[data-theme="carina-dark"] body {
+  background-color: #070a12;
+  background-image: url("/carina-nebula-bg.svg");
+  background-position: center;
+  background-size: cover;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+
+@media (max-width: 800px) {
+  [data-theme="carina-dark"] body {
+    background-attachment: scroll;
   }
 }
 
